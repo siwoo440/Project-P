@@ -54,10 +54,14 @@ namespace ProjectP.Tests.EditMode // 스테이지 화면 검증 영역
             CharacterRoster.AddStartingCharacters(defaults, GameServices.Data.Database.Characters); // 프로토타입 입장에 사용할 저장 형식의 기본 보유 목록
             GameServices.Save.Data.characters = defaults.characters; // 현재 테스트 인스턴스의 캐릭터 성장만 초기화
             GameServices.Save.Data.unlockedCharacterIds = defaults.unlockedCharacterIds; // 현재 테스트 인스턴스의 해금 정보만 초기화
+            GameServices.Save.Data.permanentCurrency = 125; // 홈에서 확인할 성장 재화
+            GameServices.Save.Data.clearedStageIds = new List<string> { "STAGE_PROTO_01" }; // 홈에서 확인할 완료 스테이지
+            GameServices.Save.Data.hasSuspendedSession = false; // 미저장 도전의 이어하기 버튼 검증
             Assert.IsTrue(GameServices.Scenes.Load(SceneNames.MainHub)); // 저장 파일 변경 없이 정식 허브 진입
             deadline = Time.realtimeSinceStartup + 20f; // 허브 진입 대기 제한
             while ((SceneManager.GetActiveScene().name != SceneNames.MainHub || GameServices.Scenes.IsLoading) && Time.realtimeSinceStartup < deadline) yield return null; // 실제 MainHub 씬과 서비스 대기
             yield return null; // 허브 입장 버튼 Start 초기화 프레임
+            VerifyMainHubPanels(); // 동일한 허브 씬의 진행 정보와 패널 전환 검증
             var entry = GameObject.Find("PrototypeStageStart"); // 허브의 실제 프로토타입 입장 버튼
             Assert.IsNotNull(entry, "정식 MainHub의 프로토타입 입장 버튼"); // 실제 시작 경로 확인
             entry.GetComponent<Button>().onClick.Invoke(); // 대표 파티 검증과 세션 생성·전환 실행
@@ -128,6 +132,29 @@ namespace ProjectP.Tests.EditMode // 스테이지 화면 검증 영역
             Assert.AreEqual(next, session.currentRoomIndex); // 선택한 연결 방으로 이동 완료
             yield return new ExitPlayMode(); // 실제 씬 검증 종료
         } // Gameplay 씬 검사 끝
+
+        private static void VerifyMainHubPanels() // 메인 허브의 실제 내비게이션과 진행 표시
+        { // 허브의 홈 상태 확인 시작
+            var home = GameObject.Find("HubHomePanel"); // 초기 홈 패널
+            Assert.IsNotNull(home, "정식 MainHub 홈 패널"); // 타이틀 진입과 같은 기본 상태
+            Assert.That(GameObject.Find("HubGrowthCurrency").GetComponent<TMP_Text>().text, Does.Contain("125")); // 저장된 공용 성장 재화 표시
+            Assert.That(GameObject.Find("HubStageProgress").GetComponent<TMP_Text>().text, Does.Contain("1 / 1")); // 실제 스테이지 완료 수 표시
+            Assert.That(GameObject.Find("HubRosterProgress").GetComponent<TMP_Text>().text, Does.Contain("16")); // 실제 시작 보유 캐릭터 수 표시
+            Assert.IsFalse(GameObject.Find("HubContinue").GetComponent<Button>().interactable); // 중단 세션이 없을 때 이어하기 잠금
+            var sceneHandle = SceneManager.GetActiveScene().handle; // 패널 전환 전 허브 씬 인스턴스
+            GameObject.Find("HubNavCharacters").GetComponent<Button>().onClick.Invoke(); // 실제 캐릭터 메뉴 클릭
+            Assert.IsTrue(GameObject.Find("HubCharactersPanel") != null); // 같은 허브의 캐릭터 내비게이션 표시
+            Assert.IsFalse(home.activeSelf); // 홈 패널과 겹치지 않게 비활성
+            GameObject.Find("HubNavGrowth").GetComponent<Button>().onClick.Invoke(); // 성장 메뉴 클릭
+            Assert.IsTrue(GameObject.Find("HubGrowthPanel") != null); // 성장 패널 표시
+            GameObject.Find("HubNavFormation").GetComponent<Button>().onClick.Invoke(); // 편성 메뉴 클릭
+            Assert.IsTrue(GameObject.Find("HubFormationPanel") != null); // 편성 패널 표시
+            GameObject.Find("HubNavStages").GetComponent<Button>().onClick.Invoke(); // 스테이지 선택 메뉴 클릭
+            Assert.IsTrue(GameObject.Find("HubStagesPanel") != null); // 스테이지 선택 패널 표시
+            GameObject.Find("HubNavHome").GetComponent<Button>().onClick.Invoke(); // 허브의 홈 버튼 클릭
+            Assert.AreSame(home, GameObject.Find("HubHomePanel")); // 이미 열었던 같은 홈 화면 유지
+            Assert.AreEqual(sceneHandle, SceneManager.GetActiveScene().handle); // 패널 전환 중 같은 씬 유지
+        } // 허브의 홈 상태 확인 끝
 
         private static void WaitThroughEnemyTurns(StageManager stage) // 실제 턴 넘기기 버튼으로 패배까지 진행
         { // 적 공격을 받는 턴 진행 시작
