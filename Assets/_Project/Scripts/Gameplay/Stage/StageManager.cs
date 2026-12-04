@@ -34,6 +34,19 @@ namespace ProjectP.Gameplay.Stage // Gameplay 상태 관리 영역
         public GameplayStateType State => Session.gameplayState; // 같은 씬의 현재 상태
         public event Action<GameplayStateType> StateChanged; // 공통 HUD에 새 상태 알림
 
+        public bool RestoreCheckpointState() // 다음 게임 진입에 맞춰 마지막 저장 상태 정규화
+        { // 저장 상태 복원 시작
+            if (State == GameplayStateType.Reward && CurrentBattle?.cleared == true && Rooms.Current?.isEmpty == true && !CanCompleteStage) // 이미 처리한 일반 전투 방의 이어하기
+            { // 클리어한 빈 방의 이동 상태 복원 시작
+                Session.gameplayState = GameplayStateType.Exploration; // 보상 처리 이후 빈 방에서 이동 재개
+                return true; // 화면에서 다시 표시할 새 확정 상태
+            } // 클리어한 빈 방의 이동 상태 복원 끝
+            if (State != GameplayStateType.Defeat || CurrentBattle == null || CurrentBattle.cleared) return false; // 진행 중 전투나 일반 방의 기존 상태 사용
+            Session.mainCurrentHp = CurrentBattle.entryPlayerHp; // 패배 시도 대신 진입 직전 체력 복원
+            Session.gameplayState = GameplayStateType.Battle; // 기록한 같은 조우를 새 보드로 재개
+            return true; // 전투 재개 상태 준비 완료
+        } // 저장 상태 복원 끝
+
         public bool TryEnterBattle() // 현재 방에서 적과 만나면 전투 상태 시작
         { // 전투 진입 상태 확인 시작
             if (State != GameplayStateType.Exploration) return false; // 같은 조우의 중복 전투 기록 방지

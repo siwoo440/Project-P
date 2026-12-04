@@ -65,7 +65,7 @@ namespace ProjectP.MainHub // 메인 허브 화면 영역
             RefreshProgress(); // 실제 영구 성장과 스테이지 진행도 갱신
         } // 허브 패널 전환 끝
 
-        private void RefreshProgress() // 완료한 스테이지와 영구 재화 표시
+        internal void RefreshProgress() // 완료한 스테이지와 영구 재화 표시
         { // 프로필과 진행 안내 시작
             var save = GameServices.Save.Data; // 진행도와 성장 재화의 실제 저장 데이터
             var database = GameServices.Data.Database; // 등록된 캐릭터와 스테이지 확인
@@ -83,7 +83,7 @@ namespace ProjectP.MainHub // 메인 허브 화면 영역
         private static bool CanResume(SaveData save) // 저장 데이터로 이어하기 버튼 상태 결정
         { // 이어하기 세션 확인 시작
             var session = save.suspendedSession; // 마지막으로 보관한 스테이지 세션
-            return save.hasSuspendedSession && session?.party?.main != null // 실제 중단 세션과 메인 편성 확인
+            return save.hasSuspendedSession && session?.party?.main != null && !session.stageRewardSettled // 실제 중단 세션과 메인 편성 확인
                 && session.party.passives?.Count == PartyFormation.PassiveSlotCount && GameServices.Data.Database.GetStage(session.stageId) != null; // 등록된 스테이지와 유효한 편성 슬롯
         } // 이어하기 세션 확인 끝
 
@@ -91,7 +91,7 @@ namespace ProjectP.MainHub // 메인 허브 화면 영역
         { // 중단한 도전으로 이동 시작
             var save = GameServices.Save; // 마지막 확정 세션의 저장 데이터
             if (!CanResume(save.Data) || GameServices.Scenes.IsLoading) return; // 중복 요청 또는 무효한 재개 데이터 제외
-            Launch(save.CopyForUpdate().suspendedSession); // 저장 원본을 유지하며 현재 도전으로 진입
+            if (!Launch(save.CopyForUpdate().suspendedSession, false, out var feedback)) status.text = feedback; // 확정 저장 사본으로 현재 도전 재개
         } // 중단한 도전으로 이동 끝
 
         private void OpenPrototype() // 기존 바로 가기로 프로토타입의 정식 입장 확인 열기
@@ -105,14 +105,12 @@ namespace ProjectP.MainHub // 메인 허브 화면 영역
             var save = GameServices.Save.Data; // 실제 보유 캐릭터와 스킬 성장
             var database = GameServices.Data.Database; // 카탈로그에 등록한 스테이지 원본
             if (!StageEntry.TryCreate(database, save, stageId, out var session, out feedback)) return false; // 스테이지와 편성을 검증한 다음 새 세션 생성
-            if (Launch(session)) return true; // 준비한 도전을 정식 Gameplay에 전달
-            feedback = "스테이지를 열지 못했습니다."; // 전환 실패 원인에 맞는 화면 안내
-            return false; // 기존 허브에서 재시도 가능
+            return Launch(session, true, out feedback); // 새 도전을 저장하고 정식 Gameplay로 전달
         } // 정식 스테이지 시작 요청 끝
 
-        private bool Launch(SessionData session) // 새 도전과 이어하기의 공통 씬 입장 처리
+        private bool Launch(SessionData session, bool saveNewRun, out string feedback) // 새 도전과 이어하기의 공통 씬 입장 처리
         { // 스테이지 전환 요청 시작
-            if (StageEntry.TryEnter(session)) // 세션 전달과 03_Gameplay 로딩 성공 확인
+            if (StageEntry.TryEnter(session, saveNewRun, out feedback)) // 세션 전달과 03_Gameplay 로딩 성공 확인
             { // 스테이지 전환 시작 화면
                 startPrototype.interactable = false; // 같은 스테이지 진입 중복 클릭 방지
                 resume.interactable = false; // 보관한 스테이지의 중복 요청 방지

@@ -1,5 +1,6 @@
 using System; // 배치 데이터 오류 확인
 using System.Collections.Generic; // 선택한 패시브 자리 목록
+using System.IO; // 스테이지 자동 저장 오류 처리
 using ProjectP.Core; // Gameplay 씬 전환과 세션 전달
 using ProjectP.Data; // 스테이지 정의와 확정 편성
 using ProjectP.Gameplay.Battle; // 편성 패시브를 포함한 최대 체력
@@ -60,11 +61,28 @@ namespace ProjectP.Gameplay.Stage // 메인 허브와 스테이지 진입 연결
             return true; // 다음 씬이 수신할 데이터 준비 완료
         } // 입장 정보 검사 끝
 
-        public static bool TryEnter(SessionData session) // 완료된 스테이지 사본을 정식 Gameplay 씬으로 넘김
+        public static bool TryEnter(SessionData session, bool saveNewRun, out string feedback) // 완료된 스테이지 사본을 정식 Gameplay 씬으로 넘김
         { // 씬 입장 요청 시작
+            feedback = "스테이지를 열지 못했습니다."; // 연결할 수 없는 씬이나 중복 요청의 안내
             if (session == null || !GameServices.IsReady || GameServices.Scenes.IsLoading || GameServices.Game.HasPendingSession) return false; // 진행 중인 전환과 중복 요청 차단
+            if (saveNewRun) // 새 도전의 진입을 먼저 자동 저장
+            { // 새 도전 체크포인트 저장 시작
+                try // 입장 전 정상 진입점 확보
+                { // 새 자동 저장 시작
+                    GameServices.Save.SaveCheckpoint(session); // 생성한 전체 맵과 파티를 입장과 함께 확정
+                } // 새 자동 저장 끝
+                catch (Exception error) when (error is IOException or UnauthorizedAccessException) // 프로필 쓰기 실패 처리
+                { // 스테이지 자동 저장 실패 안내
+                    feedback = "새 도전을 저장하지 못했습니다."; // 기존 진행이 보존된 상태의 확인 문구
+                    return false; // 저장에 실패한 새 도전의 씬 이동 제한
+                } // 스테이지 자동 저장 실패 끝
+            } // 새 도전 체크포인트 저장 끝
             GameServices.Game.SetPendingSession(session); // Gameplay의 일회 수신 슬롯에 세션 넣기
-            if (GameServices.Scenes.Load(SceneNames.Gameplay)) return true; // 정식 Gameplay 씬 로딩 요청
+            if (GameServices.Scenes.Load(SceneNames.Gameplay)) // 정식 Gameplay 씬 로딩 요청
+            { // 씬 전환 성공 결과
+                feedback = string.Empty; // 새 도전 또는 이어하기 진입 성공
+                return true; // 준비된 세션의 Gameplay 전환 시작
+            } // 씬 전환 성공 끝
             GameServices.Game.TakePendingSession(); // 요청 실패 시 사용하지 않은 세션 정리
             return false; // 현재 허브에서 다시 요청할 수 있도록 상태 복원
         } // 씬 입장 요청 끝

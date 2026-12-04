@@ -1,6 +1,8 @@
 using System.Collections; // Unity 테스트 반복자
+using System.IO; // 메인 저장과 백업의 복원 확인
 using System.Linq; // 보유 캐릭터와 능력치 검사
 using NUnit.Framework; // 데이터 검증
+using ProjectP.Core; // 실제 메인 저장과 백업 서비스
 using ProjectP.Data; // 캐릭터·스킬·저장 데이터
 using ProjectP.Gameplay.Stage; // 실제 스테이지 입장 준비
 using UnityEditor; // 실제 에셋 불러오기
@@ -184,6 +186,71 @@ namespace ProjectP.Tests.EditMode // 캐릭터·파티 에셋 테스트
             } // 복제본 정리 끝
             yield break; // 입장 규칙과 맵 검증 완료
         } // 새 스테이지 도전 검사 끝
+
+        [UnityTest] // 대표 스킬의 비용·상한·공용 재화 확인
+        public IEnumerator SkillGrowth_UsesConfiguredCostsAndStopsAtLevelFive() // 실제 보유 대표 스킬 성장 검증
+        { // 강화 규칙 검사 시작
+            var database = LoadDatabase(); // 실제 기본 캐릭터와 대표 스킬
+            var save = NewSave(database); // 성장에 사용할 캐릭터 진행
+            var character = database.GetCharacter("CH001"); // 대표 스킬을 강화할 시작 캐릭터
+            var progress = CharacterProfileService.FindProgress(save, character.Id); // 실제 저장의 스킬 강화 위치
+            CollectionAssert.AreEqual(new[] { 100, 200, 400, 800, 0 }, Enumerable.Range(1, 5).Select(SkillEnhancement.Cost).ToArray()); // 기획서의 비용 계단과 상한
+            save.permanentCurrency = 1499; // 앞의 세 번을 올린 뒤 마지막 비용에 1 부족한 조건
+            for (var i = 0; i < 3; i++) Assert.IsTrue(SkillEnhancement.TryEnhanceRepresentative(save, character)); // Lv.1부터 Lv.4까지 정상 강화
+            Assert.IsFalse(SkillEnhancement.TryEnhanceRepresentative(save, character)); // 800 미만의 잔액으로 최종 강화 거부
+            Assert.AreEqual(799, save.permanentCurrency); // 강화 실패 후 공용 잔액 유지
+            Assert.AreEqual(4, CharacterProfileService.SkillLevel(progress, character.DefaultSkill.Id)); // 실패한 스킬 레벨 유지
+            save.permanentCurrency++; // 실제 최종 단계 비용 마련
+            Assert.IsTrue(SkillEnhancement.TryEnhanceRepresentative(save, character)); // Lv.5 정상 강화
+            Assert.AreEqual(0, save.permanentCurrency); // 비용 800 정확히 차감
+            Assert.AreEqual(5, CharacterProfileService.SkillLevel(progress, character.DefaultSkill.Id)); // 대표 스킬 영구 강화 상한 확인
+            save.permanentCurrency = 5000; // 충분한 재화가 있는 최고 단계 상태
+            Assert.IsFalse(SkillEnhancement.TryEnhanceRepresentative(save, character)); // 재화와 무관한 최고 단계 제한
+            yield break; // 대표 스킬 비용과 상한 검증 완료
+        } // 강화 규칙 검사 끝
+
+        [UnityTest] // 메인과 백업에 실제 쓰고 다시 읽는 파일 복구 검증
+        public IEnumerator SaveBackup_RestoresLastValidProgressAndRejectsBrokenCopies() // 손상 저장의 복구 순서 확인
+        { // 저장과 백업 검사 시작
+            var root = Path.Combine(Path.GetTempPath(), $"project-p-backup-{System.Guid.NewGuid():N}"); // 사용자와 분리한 자동 저장 테스트 위치
+            var main = Path.Combine(root, "save.json"); // 테스트의 실제 메인 저장
+            var backup = main + ".bak"; // 테스트의 직전 정상 진행
+            var owner = new GameObject("SaveBackupTest"); // 테스트에서만 존재하는 저장 서비스 객체
+            try // 검사 결과에 관계없이 임시 프로필 정리
+            { // 백업 복구 시나리오 시작
+                var database = LoadDatabase(); // 시작 캐릭터가 포함된 실제 카탈로그
+                var manager = owner.AddComponent<SaveManager>(); // 실제 프로필 읽기와 쓰기 실행
+                manager.Initialize(database, root); // 격리한 기본 설정과 진행 초기화
+                Assert.IsFalse(manager.HasSaveFile); // 저장이 없는 프로필에서 새 게임 가능
+                manager.CreateNewSave(); // 첫 정상 저장 생성
+                var previous = manager.CopyForUpdate(); // 메인과 백업을 구분할 직전 진행
+                previous.permanentCurrency = 99; // 복구할 직전 정상 저장의 잔액
+                manager.Commit(previous); // 진행 99로 정상 메인 확정
+                var current = manager.CopyForUpdate(); // 자동 저장으로 바꿀 최신 진행
+                current.permanentCurrency = 200; // 이번에 기록할 최신 잔액
+                manager.Commit(current); // 기존 정상 메인은 백업으로 보존
+                Assert.AreEqual(99, JsonUtility.FromJson<SaveData>(File.ReadAllText(backup)).permanentCurrency); // 백업이 자동 저장 직전 값인지 검사
+                File.WriteAllText(main, "{불완전한 진행"); // 최신 파일 손상 재현
+                manager.Initialize(database, root); // 실제 초기화에서 정상 백업 복원
+                Assert.IsTrue(manager.HasSaveFile); // 이어하기 버튼이 사용할 복구한 정상 저장
+                Assert.AreEqual(99, manager.Data.permanentCurrency); // 직전 정상 잔액으로 복원
+                Assert.AreEqual(99, JsonUtility.FromJson<SaveData>(File.ReadAllText(main)).permanentCurrency); // 메인 파일도 정상 백업 값으로 복구
+                Assert.AreEqual(99, JsonUtility.FromJson<SaveData>(File.ReadAllText(backup)).permanentCurrency); // 메인 복구 뒤에도 백업 유지
+                File.WriteAllText(main, "{}"); // 저장 버전이 없는 기존 데이터
+                File.WriteAllText(backup, "손상된 백업"); // 두 사본 모두 사용할 수 없는 상황
+                manager.Initialize(database, root); // 기본 데이터로 새 게임을 선택할 수 있는 흐름
+                Assert.IsFalse(manager.HasSaveFile); // 실제 타이틀 이어하기 비활성 판정
+                Assert.AreEqual(16, manager.Data.characters.Count); // 새 게임 시작용 캐릭터 초기화
+                Assert.AreEqual(0, manager.Data.permanentCurrency); // 손상된 데이터에서 성장 재화 지급 방지
+            } // 백업 복구 시나리오 끝
+            finally // 테스트 오브젝트와 지정 파일 정리
+            { // 임시 파일 정리 시작
+                Object.DestroyImmediate(owner); // 테스트 실행 중 만든 저장 서비스 삭제
+                foreach (var file in new[] { main, backup, main + ".tmp", Path.Combine(root, "settings.json"), Path.Combine(root, "settings.json.tmp") }) File.Delete(file); // 이 테스트의 파일만 삭제
+                if (Directory.Exists(root)) Directory.Delete(root); // 비어 있는 테스트 전용 폴더 삭제
+            } // 임시 파일 정리 끝
+            yield break; // 저장·백업 검증 완료
+        } // 저장과 백업 검사 끝
 
         private static GameDatabase LoadDatabase() // 실제 에셋 조회 도우미
         { // 에셋 조회 시작

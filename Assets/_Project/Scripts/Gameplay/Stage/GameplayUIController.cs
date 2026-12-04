@@ -1,4 +1,5 @@
 using System; // 표시할 정수 체력과 전투 종료 수치
+using System.IO; // 방 체크포인트의 저장 오류 처리
 using ProjectP.Core; // 씬 사이 세션 전달과 MainHub 복귀
 using ProjectP.Data; // 공통 HUD에 반영할 스테이지 상태
 using ProjectP.Gameplay.Battle; // 정식 게임과 개발 씬의 공통 전투 관리자
@@ -34,6 +35,7 @@ namespace ProjectP.Gameplay.Stage // Gameplay 공통 화면 영역
         private BattleManager battleManager; // 현재 방 전투를 실행하는 공통 관리자
         private EnemyData[] activeEnemies; // 현재 방이 지정한 적 에셋 순서
         private int stageMaxHp; // 편성 패시브를 반영해 표시할 최대 체력
+        private bool checkpointFailed; // 화면에 표시할 최근 자동 저장 오류 상태
 
         public StageManager Stage { get; private set; } // 현재 씬에서만 소유할 스테이지 상태 관리자
 
@@ -48,8 +50,9 @@ namespace ProjectP.Gameplay.Stage // Gameplay 공통 화면 영역
                 var definition = database.GetStage(session.stageId); // 세션이 요청한 스테이지 정의
                 Stage = new StageManager(session, definition, id => database.GetReward(id)?.Values); // 세션과 정의에 따른 보상·상태 구성
                 stageMaxHp = session.party?.main?.maxHp ?? 0; // 전투 전 HUD의 기본 최대 체력
+                var restored = Stage.RestoreCheckpointState(); // 저장한 일반 전투 보상 방을 이동 화면으로 복원
                 Stage.StateChanged += OnStageChanged; // 상태 전환과 실제 전투 진입 연결
-                OnStageChanged(Stage.State); // 저장된 진행 또는 새 입장 화면
+                ApplyStageState(Stage.State, restored || Stage.State == GameplayStateType.Battle); // 복원 상태 또는 이어한 전투의 새 보드 시도 저장
             } // 스테이지 시작 준비 끝
             else Render(GameplayStateType.Exploration); // 직접 진입에서 세션 안내 표시
 
@@ -88,13 +91,16 @@ namespace ProjectP.Gameplay.Stage // Gameplay 공통 화면 영역
             } // 전투 콜백 구독 해제 끝
         } // 씬 종료 처리 끝
 
-        private void OnStageChanged(GameplayStateType state) // 방 상태에 맞춰 전투를 시작하거나 정리
+        private void OnStageChanged(GameplayStateType state) => ApplyStageState(state, true); // 실제 방·전투 결과 전환과 자동 저장 연결
+
+        private void ApplyStageState(GameplayStateType state, bool checkpoint) // 방 상태에 맞춰 전투를 시작하거나 정리
         { // 스테이지 상태 전환 시작
             if (state == GameplayStateType.Battle) // 탐험 진입 또는 같은 방 재도전
             { // 현재 방 전투 시작
                 StartRoomBattle(); // 실제 편성과 적 배치로 새 보드 생성
             } // 현재 방 전투 시작 끝
-            else if (battleManager.Party != null) // 승패 이후 현재 전투에서 나가는 경우
+            if (checkpoint && state is GameplayStateType.Exploration or GameplayStateType.Battle or GameplayStateType.Reward) SaveCheckpoint(); // 방과 전투의 확정된 경계에서만 자동 저장
+            if (state != GameplayStateType.Battle && battleManager.Party != null) // 승패 이후 현재 전투에서 나가는 경우
             { // 이전 전투 정리 시작
                 activeEnemies = null; // 화면에서 이전 적 배치 해제
                 battleManager.StopBattle(); // 보드 입력 잠금과 공통 HUD 갱신
@@ -102,6 +108,20 @@ namespace ProjectP.Gameplay.Stage // Gameplay 공통 화면 영역
             } // 이전 전투 정리 끝
             Render(state); // 새 상황 패널과 공통 HUD 갱신
         } // 스테이지 상태 전환 끝
+
+        private void SaveCheckpoint() // 보드 시도·방 결과·보상과 현재 세션을 확정
+        { // Gameplay 이어하기 저장 시작
+            try // 방 재등장과 상태 변경 후 정상 스냅샷 저장
+            { // 도전 자동 저장 시작
+                GameServices.Save.SaveCheckpoint(Stage.Session); // 현재 맵·방·전투 결과와 임시 재화 저장
+                checkpointFailed = false; // 자동 저장 성공 후 이전 오류 표시 닫기
+            } // 도전 자동 저장 끝
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException) // 기존 저장을 유지하는 파일 오류 처리
+            { // 체크포인트 저장 실패 시작
+                checkpointFailed = true; // HUD에 최근 저장 실패를 알릴 상태
+                Debug.LogWarning($"[GameplayUIController] 자동 저장 실패 {error.GetType().Name}"); // 원인 종류만 기록
+            } // 체크포인트 저장 실패 끝
+        } // Gameplay 이어하기 저장 끝
 
         private void StartRoomBattle() // 방 데이터로 정식 Gameplay의 실제 전투 시작
         { // 전투 방 준비 시작
@@ -155,6 +175,7 @@ namespace ProjectP.Gameplay.Stage // Gameplay 공통 화면 영역
             var active = battleManager.Encounter; // 지금 공통 HUD에 표시할 실제 전투
             var turnLabel = active == null ? "" : $" · 턴 {active.Turns.Number}"; // 전투 중에만 실제 턴 번호
             objective.text = hasStage ? $"{session.stageId}  ·  방 {session.currentRoomIndex + 1}{roomName}{turnLabel}" : "스테이지 선택"; // 좌상단 스테이지·방·턴 표시
+            if (checkpointFailed) objective.text += " · 자동 저장 실패"; // 마지막 정상 저장이 유지된다는 상태 피드백
             var hp = active?.PlayerHp ?? (state == GameplayStateType.Defeat ? 0 : session?.mainCurrentHp ?? 0); // 현재 전투 체력 또는 결과 상태 체력
             var shield = active?.Player.Shield > 0m ? $"\n보호막 {Math.Floor(active.Player.Shield)}" : ""; // 이번 턴의 보호막 추가 표시
             health.text = character == null ? "메인 캐릭터" : $"{character.characterId}  ·  HP {Math.Max(hp > 0m ? 1m : 0m, Math.Floor(hp))} / {stageMaxHp}{shield}"; // 공통 체력과 보호 상태

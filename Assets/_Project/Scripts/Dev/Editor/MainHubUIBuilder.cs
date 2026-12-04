@@ -50,7 +50,8 @@ namespace ProjectP.EditorTools // 정식 MainHub 화면 조립
             CharacterPanelBuilder.Build(ui, characters); // 게임 데이터로 보유 목록과 상세 화면 구성
             var growth = HubPanel(ui, root.transform, "HubGrowthPanel", "성장"); // 캐릭터 성장 화면 영역
             var overview = ui.Text("HubGrowthOverview", growth, "", 29f, ui.Theme.accent, FontStyles.Bold); // 성장에서 확인할 공용 재화
-            UIFactory.Place(overview.rectTransform, new Vector2(680f, 48f), new Vector2(0f, 145f)); // 현재 성장 재화 표시
+            UIFactory.Place(overview.rectTransform, new Vector2(455f, 48f), new Vector2(362f, 225f)); // 성장 목록 위의 현재 재화 표시
+            var growthPanel = GrowthPanelBuilder.Build(ui, growth); // 마스터리 레벨과 대표 스킬 강화를 실제 저장에 연결
             var formation = HubPanel(ui, root.transform, "HubFormationPanel", "파티 편성"); // 메인과 패시브 편성 접근
             PartyFormationPanelBuilder.Build(ui, formation); // 편성 역할과 보유 캐릭터 후보 연결
             var stages = HubPanel(ui, root.transform, "HubStagesPanel", "스테이지 선택"); // 허브 내부의 스테이지 선택 영역
@@ -64,6 +65,7 @@ namespace ProjectP.EditorTools // 정식 MainHub 화면 조립
                 ("resume", resume), ("selectStage", select), ("chapter", chapter), ("stageProgress", progress), ("rosterProgress", roster), // 홈 진행 정보와 스테이지 진입
                 ("growthCurrency", currency), ("growthOverview", overview), ("prototypeParty", party), ("stageSelection", stageSelection)); // 영구 재화, 확정 편성과 스테이지 선택
             UIFactory.Wire(stageSelection, ("hub", screen)); // 스테이지 확인에서 공통 씬 입장 사용
+            UIFactory.Wire(growthPanel, ("hub", screen)); // 성장 확정 뒤 허브 재화 표시 갱신
             UIFactory.WireArray(screen, "panels", panels); // 같은 씬의 각 내부 패널
             UIFactory.WireArray(screen, "navigation", navigation); // 왼쪽 내비게이션과 패널을 연결
             UIFactory.SetLayerRecursively(root, LayerMask.NameToLayer("UI")); // 버튼과 설정 전체 UI 레이어와 동일하게 적용

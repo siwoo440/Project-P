@@ -1,7 +1,6 @@
 using System.Collections; // Unity 씬 및 플레이 모드 테스트
 using System.Collections.Generic; // 실제 맵에서 전투까지의 이동 기록
 using System.IO; // 격리된 테스트 저장 파일 확인
-using System.Reflection; // 실제 사용자 저장 경로를 피해 검증 파일 연결
 using NUnit.Framework; // 스테이지 상태와 화면 검증
 using ProjectP.Core; // 전역 씬 이동과 세션 전달
 using ProjectP.Data; // 스테이지와 파티 데이터
@@ -9,6 +8,7 @@ using ProjectP.Gameplay.Battle; // 실제 전투 결과 유형
 using ProjectP.Gameplay.Puzzle; // Gameplay 공통 보드
 using ProjectP.Gameplay.Stage; // 스테이지 관리자와 상태 화면
 using TMPro; // 실제 Gameplay 제목 표시
+using UnityEditor; // 플레이 모드 재로딩에 유지할 테스트 경로
 using UnityEditor.SceneManagement; // 테스트 시작 씬 선택
 using UnityEngine; // 씬 화면 오브젝트
 using UnityEngine.SceneManagement; // Gameplay 씬 유지 여부
@@ -19,6 +19,19 @@ namespace ProjectP.Tests.EditMode // 스테이지 화면 검증 영역
 { // 스테이지 테스트 시작
     public sealed class GameplayStageTests // 스테이지 상태와 공통 HUD 검증
     { // 스테이지 테스트 클래스 시작
+        private const string SaveDirectoryKey = "ProjectP.GameplayStageTests.SaveDirectory"; // 개별 테스트의 임시 프로필 위치
+
+        [TearDown] // 성공과 실패 이후 임시 프로필 정리
+        public void RemoveTestProfile() // 이번 테스트가 만든 저장과 백업만 제거
+        { // 임시 프로필 정리 시작
+            var directory = SessionState.GetString(SaveDirectoryKey, ""); // 플레이 모드 사이에 유지된 프로필 경로
+            if (string.IsNullOrEmpty(directory)) return; // 파일을 쓰지 않은 테스트 제외
+            SessionState.EraseString(SaveDirectoryKey); // 다음 테스트와 임시 경로 분리
+            foreach (var name in new[] { "save.json", "save.json.bak", "save.json.tmp", "settings.json", "settings.json.bak", "settings.json.tmp" }) // 테스트 소유 파일 목록
+                File.Delete(Path.Combine(directory, name)); // 테스트 프로필의 지정 파일만 삭제
+            if (Directory.Exists(directory)) Directory.Delete(directory); // 비어 있는 임시 프로필만 제거
+        } // 임시 프로필 정리 끝
+
         [Test] // 일반·패배·종료 전환과 세션 상태 검증
         public void Stage_OnlyTransitionsFromValidStatesAndRetainsEntryHpOnDefeat() // 한 스테이지 세션의 반복 전투
         { // 세션 상태 규칙 검사 시작
@@ -52,7 +65,8 @@ namespace ProjectP.Tests.EditMode // 스테이지 화면 검증 영역
             var deadline = Time.realtimeSinceStartup + 20f; // 씬 초기화 제한
             while ((!GameServices.IsReady || GameServices.Scenes.IsLoading || SceneManager.GetActiveScene().name != SceneNames.Title) && Time.realtimeSinceStartup < deadline) yield return null; // 타이틀의 정상 서비스 대기
             Assert.IsTrue(GameServices.IsReady); // 씬 이동에 필요한 전역 서비스 준비
-            var defaults = new SaveData(); // 실제 디스크에 저장하지 않는 테스트용 시작 진행 데이터
+            InitializeIsolatedProfile(); // 실제 UI 쓰기를 격리된 저장 디렉터리에 연결
+            var defaults = new SaveData(); // 테스트용 시작 진행 데이터
             CharacterRoster.AddStartingCharacters(defaults, GameServices.Data.Database.Characters); // 프로토타입 입장에 사용할 저장 형식의 기본 보유 목록
             var mage = defaults.characters.Find(character => character.characterId == "CH005"); // 상세 화면에서 확인할 마법형 캐릭터
             mage.level = 4; // 기본 능력치와 다른 현재 능력치 검증용 레벨
@@ -140,6 +154,71 @@ namespace ProjectP.Tests.EditMode // 스테이지 화면 검증 영역
             yield return new ExitPlayMode(); // 실제 씬 검증 종료
         } // Gameplay 씬 검사 끝
 
+        [UnityTest] // 실제 자동 저장으로 전투와 빈 방을 이어하기
+        public IEnumerator Gameplay_ResumesBattleWithNewBoardAndKeepsClearedRoomEmpty() // 저장에서 실제 Title과 MainHub를 거치는 재개
+        { // 중단 도전의 화면 복원 확인 시작
+            EditorSceneManager.OpenScene("Assets/_Project/Scenes/00_Boot.unity"); // 실제 정식 초기화 진입
+            yield return new EnterPlayMode(); // 전역 데이터와 저장 서비스 시작
+            yield return WaitForScene(SceneNames.Title); // 게임과 같은 타이틀 대기
+            InitializeIsolatedProfile(); // 이어하기용 테스트 프로필 생성
+            GameServices.Save.Data.hubPartyIds = new List<string> { "CH001", "CH006", "CH009", "CH013" }; // 실제 확인 창에 표시할 기본 편성
+            GameServices.Save.Data.clearedStageIds.Add("STAGE_PROTO_01"); // 재도전을 고르는 완료 상태
+            Assert.IsTrue(GameServices.Scenes.Load(SceneNames.MainHub)); // 정식 허브 입장
+            yield return WaitForScene(SceneNames.MainHub); // 실제 메뉴와 스테이지 선택 대기
+            EnterStageFromCatalog(); // 스테이지를 골라 새 도전 자동 저장
+            yield return WaitForScene(SceneNames.Gameplay); // 새 Gameplay 초기화
+            var hud = Object.FindFirstObjectByType<GameplayUIController>(); // 실제 세션을 소유한 화면
+            var stage = hud.Stage; // 첫 도전의 세션 확인
+            var initial = ReadTestSave(); // 입장 확정 시 기록한 파일
+            Assert.IsTrue(initial.hasSuspendedSession); // 새 도전의 자동 저장 표시
+            Assert.AreEqual(stage.Session.runSeed, initial.suspendedSession.runSeed); // 맵과 도전에 사용한 실제 시드 저장
+            stage.Session.map.goalRoomId = 0; // 일반 전투를 클리어한 빈 방 복원 검사
+            stage.Session.mainCurrentHp = 87; // 방 전투 진입의 실제 기준 체력
+            MoveThroughHudToBattle(stage); // 실제 방향 버튼으로 전투 방 진입 및 저장
+            var checkpoint = ReadTestSave(); // 처음 입장한 조우와 보드 시도 저장
+            Assert.IsNotNull(checkpoint.suspendedSession, $"방 자동 저장 사본 · 파일={checkpoint.hasSuspendedSession} · 메모리={GameServices.Save.Data.hasSuspendedSession} · 상태={stage.State}"); // 디스크와 실제 서비스의 재개 데이터 비교
+            var saved = checkpoint.suspendedSession; // 이어서 복원할 방과 보드 시도
+            var puzzle = Object.FindFirstObjectByType<PuzzleManager>(); // 저장 당시 사용한 실제 보드
+            Assert.IsNotNull(puzzle, "자동 저장한 전투의 실제 퍼즐 보드"); // 전투 도착 후 보드가 활성 상태인지 확인
+            var firstSeed = puzzle.Seed; // 기존 전투 보드 시드
+            var room = saved.currentRoomIndex; // 다시 돌아올 전투 방
+            Assert.AreEqual((GameplayStateType.Battle, 87), (saved.gameplayState, saved.mainCurrentHp)); // 전투 진입 직전 상태 파일 확인
+            var skill = GameObject.Find("GameplaySkill1"); // 실제로 표시할 전투 중 메인 스킬
+            Assert.IsNotNull(skill, "자동 저장 뒤 활성 대표 스킬 버튼"); // 동일 씬에서 이어진 버튼 참조 확인
+            skill.GetComponent<Button>().onClick.Invoke(); // 전투 중간의 대표 스킬 사용
+            Assert.That(ReadTestSave().suspendedSession.mainCurrentHp, Is.EqualTo(87)); // 전투 효과와 중간 보드가 저장 원본을 바꾸지 않는지 검사
+
+            yield return ResumeFromDisk(); // Title에서 실제 저장을 다시 읽고 허브 이어하기 클릭
+            hud = Object.FindFirstObjectByType<GameplayUIController>(); // 저장에서 복원한 실제 Gameplay
+            stage = hud.Stage; // 기존 도전의 현재 전투
+            puzzle = Object.FindFirstObjectByType<PuzzleManager>(); // 이어하기에서 실제 생성한 보드
+            Assert.AreEqual(GameplayStateType.Battle, stage.State); // 동일 조우의 전투 복원
+            Assert.AreEqual(room, stage.Session.currentRoomIndex); // 같은 맵 위치에서 재개
+            Assert.AreEqual(1, stage.CurrentBattle.number); // 새 적 재등장 판정 없이 같은 조우 유지
+            Assert.AreEqual(2, stage.CurrentBattle.boardAttempts); // 저장된 것보다 다음 시도로 진입
+            Assert.AreNotEqual(firstSeed, puzzle.Seed); // 전투 이어하기가 새 보드를 사용
+            Assert.That(GameObject.Find("GameplayHealth").GetComponent<TMP_Text>().text, Does.Contain("HP 87 /")); // 방 진입 체력 복원
+            FinishWithRealGemPath(puzzle); // 실제 공격·회복·낙하로 전투 클리어
+            var deadline = Time.realtimeSinceStartup + 10f; // 최종 보상 상태 전환 대기 범위
+            while (puzzle.IsResolving && Time.realtimeSinceStartup < deadline) yield return null; // 보석 제거·낙하·보충 완료 대기
+            Assert.AreEqual(GameplayStateType.Reward, stage.State); // 승리 이후 보상 화면 표시
+            var rewarded = ReadTestSave().suspendedSession; // 보상 결과가 기록된 자동 저장
+            Assert.AreEqual(30, rewarded.tempCurrency); // 실제 전투 보상 한 번만 기록
+            Assert.AreEqual(1, rewarded.battleRecords.Count); // 이어한 같은 전투의 조우 기록이 하나인지 확인
+            Assert.AreEqual(room, rewarded.battleRecords[0].roomId); // 클리어 결과가 어느 방의 기록인지 확인
+            Assert.IsTrue(rewarded.battleRecords[0].rewardClaimed); // 지급 기록을 방 결과와 함께 보관
+
+            yield return ResumeFromDisk(); // 전투 결과 저장에서 허브 이어하기로 재진입
+            stage = Object.FindFirstObjectByType<GameplayUIController>().Stage; // 복원한 현재 방과 진행
+            Assert.AreEqual(GameplayStateType.Exploration, stage.State); // 클리어한 빈 방에서 바로 이동을 재개
+            Assert.AreEqual(RoomType.Empty, stage.Rooms.Current.VisibleType); // 복원 과정에서 재등장 판정을 다시 하지 않음
+            Assert.AreEqual(room, stage.Session.currentRoomIndex); // 클리어한 동일 방에 유지
+            Assert.AreEqual(30, stage.Session.tempCurrency); // 보상을 중복 지급하지 않고 이어가기
+            CollectionAssert.AreEqual(rewarded.visitedPath, stage.Session.visitedPath); // 기존 이동 기록 그대로 유지
+            Assert.IsNotNull(GameObject.Find("GameplayExploration")); // 실제 탐색 버튼이 있는 이동 화면 표시
+            yield return new ExitPlayMode(); // 실제 자동 저장·이어하기 화면 검증 종료
+        } // 중단 도전의 화면 복원 확인 끝
+
         private static void VerifyMainHubPanels() // 메인 허브의 실제 내비게이션과 진행 표시
         { // 허브의 홈 상태 확인 시작
             var home = GameObject.Find("HubHomePanel"); // 초기 홈 패널
@@ -156,6 +235,8 @@ namespace ProjectP.Tests.EditMode // 스테이지 화면 검증 영역
             Assert.IsFalse(home.activeSelf); // 홈 패널과 겹치지 않게 비활성
             GameObject.Find("HubNavGrowth").GetComponent<Button>().onClick.Invoke(); // 성장 메뉴 클릭
             Assert.IsTrue(GameObject.Find("HubGrowthPanel") != null); // 성장 패널 표시
+            Assert.IsNotNull(GameObject.Find("GrowthCharacterRoster"), "성장 패널의 보유 캐릭터 목록"); // 실제 성장 조작의 시작 화면 확인
+            VerifyGrowth(); // 대표 스킬 강화와 공용 재화 저장 확인
             GameObject.Find("HubNavFormation").GetComponent<Button>().onClick.Invoke(); // 편성 메뉴 클릭
             Assert.IsTrue(GameObject.Find("HubFormationPanel") != null); // 편성 패널 표시
             VerifyPartyEditor(); // 실제 메인과 패시브 후보 조작 검증
@@ -181,6 +262,23 @@ namespace ProjectP.Tests.EditMode // 스테이지 화면 검증 영역
             Assert.IsFalse(GameObject.Find("CharacterSetSkill").GetComponent<Button>().interactable); // 이미 지정된 대표 스킬의 중복 저장 방지
         } // 캐릭터 정보 검사 끝
 
+        private static void VerifyGrowth() // 실제 성장 패널의 강화 입력과 저장 확인
+        { // 성장 버튼 확인 시작
+            var roster = GameObject.Find("GrowthCharacterRoster"); // 현재 게임 성장 후보 목록
+            Assert.AreEqual(16, roster.GetComponentsInChildren<Button>().Length); // 실제 보유 캐릭터 16명이 성장 후보
+            GameObject.Find("GrowthCharacter05").GetComponent<Button>().onClick.Invoke(); // 확인할 마법형 캐릭터 선택
+            Assert.That(GameObject.Find("GrowthIdentity").GetComponent<TMP_Text>().text, Does.Contain("42 / 175")); // 실제 캐릭터 레벨과 경험치
+            Assert.That(GameObject.Find("GrowthCost").GetComponent<TMP_Text>().text, Does.Contain("100")); // 1단계에서 2단계로 강화 비용
+            var enhance = GameObject.Find("GrowthEnhance").GetComponent<Button>(); // 실제 대표 스킬 강화 버튼
+            Assert.IsTrue(enhance.interactable); // 초기 성장 재화가 첫 비용을 충족
+            enhance.onClick.Invoke(); // 실제 성장 강화와 디스크 저장
+            var saved = ReadTestSave(); // 디스크에서 읽은 강화 후 저장
+            Assert.AreEqual(25, saved.permanentCurrency); // 공용 성장 재화에서 100 차감
+            Assert.AreEqual(2, CharacterProfileService.SkillLevel(CharacterProfileService.FindProgress(saved, "CH005"), "SKILL_CH005_01")); // 실제 대표 스킬 강화 레벨
+            Assert.That(GameObject.Find("HubGrowthCurrency").GetComponent<TMP_Text>().text, Does.Contain("25")); // 허브 헤더의 새 공용 잔액 표시
+            Assert.IsFalse(enhance.interactable); // 다음 강화 비용에 못 미치는 잔액 거부
+        } // 성장 버튼 확인 끝
+
         private static void VerifyPartyEditor() // 실제 슬롯과 보유 캐릭터 조작 확인
         { // 편성 조작 검사 시작
             var roster = GameObject.Find("PartyRoster"); // 편성 가능한 보유 캐릭터 목록
@@ -198,32 +296,44 @@ namespace ProjectP.Tests.EditMode // 스테이지 화면 검증 영역
             Assert.That(name.text, Does.Contain("CH006")); // 실제 슬롯에서 새 캐릭터 표시
             Assert.That(name.text, Does.Contain("SKILL_CH006_01")); // 슬롯의 대표 스킬 표시
             Assert.IsTrue(confirm.interactable); // 유효한 네 자리 확정 가능
-            SavePartyIntoTestFile(confirm); // 실제 버튼의 디스크 저장과 데이터 반영 검증
+            confirm.onClick.Invoke(); // 실제 버튼으로 격리한 프로필에 확정 편성 저장
+            CollectionAssert.AreEqual(new[] { "CH001", "CH006", "CH009", "CH013" }, ReadTestSave().hubPartyIds); // 디스크에 기록한 네 자리 확인
             Assert.IsFalse(confirm.interactable); // 확정 후 동일 편성 중복 저장 잠금
             Assert.That(GameObject.Find("PartyPassive").GetComponent<TMP_Text>().text, Does.Contain(GameServices.Data.Database.GetCharacter("CH006").Passive.Id)); // 패시브 자리의 실제 발동 효과 표시
         } // 편성 조작 검사 끝
 
-        private static void SavePartyIntoTestFile(Button confirm) // 실제 UI의 확정 저장을 격리된 파일로 검증
-        { // 테스트 저장 연결 시작
-            var save = GameServices.Save; // 현재 씬에서 사용하는 저장 서비스
-            var pathField = typeof(SaveManager).GetField("savePath", BindingFlags.Instance | BindingFlags.NonPublic); // 테스트 파일로 바꿀 진행 저장 경로
-            Assert.IsNotNull(pathField, "확정 편성 검증용 저장 경로"); // 실제 개인 저장을 건드리기 전 격리 경로 확인
-            var originalPath = pathField.GetValue(save); // 테스트 이후 복구할 원래 위치
-            var path = Path.Combine(Path.GetTempPath(), $"project-p-day26-{System.Guid.NewGuid():N}.json"); // 이번 테스트 전용 임시 파일
-            try // 검사 결과와 관계없이 저장 환경 복구
-            { // 테스트 파일에 편성 저장 시작
-                pathField.SetValue(save, path); // 실제 게임 저장 대신 임시 경로 전달
-                confirm.onClick.Invoke(); // 사용자가 고른 네 자리를 실제 버튼으로 저장
-                var written = JsonUtility.FromJson<SaveData>(File.ReadAllText(path)); // 저장한 JSON을 같은 포맷으로 읽기
-                CollectionAssert.AreEqual(new[] { "CH001", "CH006", "CH009", "CH013" }, written.hubPartyIds); // 디스크에 기록한 네 자리와 순서 확인
-            } // 테스트 파일에 편성 저장 끝
-            finally // 실제 저장 경로와 테스트 파일 복구
-            { // 테스트 임시 상태 정리 시작
-                pathField.SetValue(save, originalPath); // 원래 저장 경로로 복구
-                File.Delete(path); // 이번 테스트가 만든 파일만 삭제
-                File.Delete(path + ".tmp"); // 실패 시 남을 수 있는 임시 교체 파일 삭제
-            } // 테스트 임시 상태 정리 끝
-        } // 테스트 저장 연결 끝
+        private static void InitializeIsolatedProfile() // 모든 실제 버튼 저장을 테스트 전용 폴더로 연결
+        { // 테스트 프로필 생성 시작
+            var directory = Path.Combine(Path.GetTempPath(), $"project-p-gameplay-{System.Guid.NewGuid():N}"); // 이번 실행의 격리된 저장 위치
+            SessionState.SetString(SaveDirectoryKey, directory); // 플레이 도메인 이후에도 확인할 위치
+            GameServices.Save.Initialize(GameServices.Data.Database, directory); // 실제 사용자 저장에서 테스트 프로필로 변경
+            GameServices.Save.CreateNewSave(); // 정상 새 게임 형식으로 파일 준비
+        } // 테스트 프로필 생성 끝
+
+        private static SaveData ReadTestSave() => JsonUtility.FromJson<SaveData>(File.ReadAllText(Path.Combine(SessionState.GetString(SaveDirectoryKey, ""), "save.json"))); // 격리한 프로필의 실제 메인 저장 읽기
+
+        private static IEnumerator ResumeFromDisk() // 타이틀에서 이어하기를 눌러 Gameplay까지 실제 이동
+        { // 디스크 상태로 재개 시작
+            Assert.IsTrue(GameServices.Scenes.Load(SceneNames.Title)); // 스테이지 씬에서 나와 타이틀 열기
+            yield return WaitForScene(SceneNames.Title); // 타이틀 입력 초기화 대기
+            GameServices.Save.Initialize(GameServices.Data.Database, SessionState.GetString(SaveDirectoryKey, "")); // 기존 게임 메모리 대신 저장 파일에서 다시 읽기
+            var titleContinue = GameObject.Find("ContinueButton").GetComponent<Button>(); // 실제 타이틀 이어하기 버튼
+            Assert.IsTrue(titleContinue.interactable); // 유효한 저장에서 이어하기 허용
+            titleContinue.onClick.Invoke(); // 타이틀의 저장 이어하기 입력
+            yield return WaitForScene(SceneNames.MainHub); // 저장을 불러온 MainHub 대기
+            var resume = GameObject.Find("HubContinue").GetComponent<Button>(); // 허브의 중단 도전 이어하기
+            Assert.IsTrue(resume.interactable); // 실제 저장한 스테이지의 재개 가능 여부
+            resume.onClick.Invoke(); // 해당 스테이지에 복원으로 진입
+            yield return WaitForScene(SceneNames.Gameplay); // 저장한 Gameplay의 HUD와 세션 복원
+        } // 디스크 상태로 재개 끝
+
+        private static IEnumerator WaitForScene(string scene) // 비동기 전환과 화면 조작 준비 대기
+        { // 씬 전환 대기 시작
+            var deadline = Time.realtimeSinceStartup + 20f; // 무한 대기를 방지하는 씬 전환 범위
+            while ((!GameServices.IsReady || GameServices.Scenes.IsLoading || SceneManager.GetActiveScene().name != scene) && Time.realtimeSinceStartup < deadline) yield return null; // 실제 장면 도달까지 기다림
+            Assert.AreEqual(scene, SceneManager.GetActiveScene().name); // 올바른 게임 화면 도착 확인
+            yield return null; // Start에서 실제 버튼을 연결할 다음 프레임
+        } // 씬 전환 대기 끝
 
         private static void EnterStageFromCatalog() // 허브의 정식 접근 경로에서 재도전 검증
         { // 정식 스테이지 입장 검사 시작

@@ -17,7 +17,8 @@ namespace ProjectP.Data
     public class SaveData
     {
         /// <summary>저장 포맷 버전. 필드 구조가 바뀌면 올리고 마이그레이션한다.</summary>
-        public int saveVersion = 1;
+        public int saveVersion = CurrentVersion; // 진행과 백업을 확인할 저장 포맷 버전
+        public const int CurrentVersion = 1; // 기존 파일과 호환되는 현재 데이터 포맷
 
         // --- 영구 성장. 기획서 7.3 ---
         public List<CharacterProgress> characters = new List<CharacterProgress>();

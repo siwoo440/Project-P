@@ -110,19 +110,30 @@ namespace ProjectP.MainHub // 메인 허브 캐릭터 화면
 
         private void ShowStats(CharacterData character, CharacterProgress progress) // 레벨·경험치와 기본 능력치 5종
         { // 성장·능력치 요약 시작
+            growth.text = FormatExperience(progress); // 캐릭터와 성장 화면의 경험치 표시 공유
+            stats.text = FormatStats(character, progress); // 육성 레벨을 반영한 다섯 능력치
+        } // 성장·능력치 요약 끝
+
+        internal static string FormatExperience(CharacterProgress progress) // 캐릭터와 성장 화면의 경험치 문구
+        { // 레벨 정보 출력 시작
             var level = Math.Clamp(progress?.level ?? 1, 1, CharacterStats.MaxLevel); // 유효한 표시 레벨
-            growth.text = level == CharacterStats.MaxLevel ? $"Lv. {level} · 최대 레벨" // 만렙 상태에서 다음 레벨 요구량 숨김
+            return level == CharacterStats.MaxLevel ? $"Lv. {level} · 최대 레벨" // 만렙 상태에서 다음 레벨 요구량 숨김
                 : $"Lv. {level}   EXP {Math.Max(0, progress?.exp ?? 0)} / {CharacterExperience.RequiredForNext(level)}"; // 현재 경험치와 다음 레벨 요구량
+        } // 레벨 정보 출력 끝
+
+        internal static string FormatStats(CharacterData character, CharacterProgress progress) // 캐릭터와 성장 화면의 능력치 문구
+        { // 기본과 성장 능력치 계산 시작
+            var level = Math.Clamp(progress?.level ?? 1, 1, CharacterStats.MaxLevel); // 실제 능력치 계산에 쓰는 레벨
             var start = character.BaseStats; // 레벨 1 시점 기본 능력치
             var step = character.GrowthPerLevel; // 레벨마다 증가하는 수치
             var now = start.AtLevel(step, level); // 현재 레벨 기준 능력치
-            stats.text = "기본  /  현재  /  레벨당\n" // 세 가지 수치의 읽는 순서
+            return "기본  /  현재  /  레벨당\n" // 세 가지 수치의 읽는 순서
                 + $"최대 체력   {start.MaxHp}  /  {now.MaxHp}  /  +{step.MaxHp}\n" // 최대 체력 성장
                 + $"물리 공격   {start.PhysicalAttack}  /  {now.PhysicalAttack}  /  +{step.PhysicalAttack}\n" // 물리 공격 성장
                 + $"마법 공격   {start.MagicAttack}  /  {now.MagicAttack}  /  +{step.MagicAttack}\n" // 마법 공격 성장
                 + $"방어력      {start.Defense}  /  {now.Defense}  /  +{step.Defense}\n" // 방어력 성장
                 + $"저항력      {start.Resistance}  /  {now.Resistance}  /  +{step.Resistance}"; // 저항력 성장
-        } // 성장·능력치 요약 끝
+        } // 기본과 성장 능력치 계산 끝
 
         private void BrowseSkill(int direction) // 보유 스킬 사이의 상세 정보 이동
         { // 스킬 표시 이동 시작
