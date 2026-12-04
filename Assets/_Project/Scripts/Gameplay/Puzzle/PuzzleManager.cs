@@ -32,6 +32,7 @@ namespace ProjectP.Gameplay.Puzzle
         private ConnectionPath path;
         private PuzzleTurn turn;
         private System.Random refillRandom;
+        private System.Random boardSkillRandom; // 보충 난수와 독립된 스킬 보석 선택 난수
         private GemEffectSettings effectSettings;
 
         public Board Board { get; private set; }
@@ -142,6 +143,7 @@ namespace ProjectP.Gameplay.Puzzle
             Seed = seed ?? UnityEngine.Random.Range(0, 1_000_000);
             Board = generator.Generate(config.Rows, config.Columns, Seed);
             refillRandom = new System.Random(unchecked(Seed * 31 + 7)); // 같은 시드 = 같은 보충 순서
+            boardSkillRandom = new System.Random(unchecked(Seed * 37 + 13)); // 같은 보드 시드의 스킬 변환 재현
             turn = new PuzzleTurn(new ActionPoints(turn?.ActionPoints.Base ?? config.BaseActionPoints, config.MaxNextTurnActionPoints));
             path = new ConnectionPath(Board, config.MinConnection);
 
@@ -174,6 +176,34 @@ namespace ProjectP.Gameplay.Puzzle
         }
 
         public GemData GetGem(BoardPosition position) => database.GetGem(Board[position]);
+
+        public bool ReserveActionPoints(int amount) // 첫 턴 패시브와 스킬의 다음 턴 행동력
+        { // 행동력 예약 시작
+            if (turn == null || amount < 1) return false; // 보드 준비 전과 0 이하 효과 제외
+            var before = turn.ActionPoints.NextTurnBonus; // 예약 전 보너스 확인
+            turn.ActionPoints.AddNextTurnBonus(amount); // 기존 행동력 상한과 합산
+            if (before == turn.ActionPoints.NextTurnBonus) return false; // 상한으로 지급되지 않은 스킬 거부
+            TurnStateChanged?.Invoke(); // HUD에 예약 행동력 갱신
+            return true; // 행동력 지급 적용
+        } // 행동력 예약 끝
+
+        public bool TryChangeGems(SkillEffectKind kind, int count, GemType source, GemType result) // 입력 경로를 시작하기 전 스킬 보석 변환
+        { // 스킬 보석 갱신 시작
+            if (!CanAct || path.IsActive) return false; // 보드가 잠겼거나 경로를 그리는 상태 제외
+            if (BoardSkillChanges.Apply(Board, kind, count, source, result, boardSkillRandom) == 0) return false; // 바뀔 일반 보석이 없으면 실패
+            boardView.Render(Board, database.GetGem); // 기존 보드에 변경된 보석만 반영
+            BoardChanged?.Invoke(Board); // 스킬로 바뀐 보드 상태 알림
+            return true; // 변환 성공
+        } // 스킬 보석 갱신 끝
+
+        public void LockTurnInput() // 스킬 승리 시 턴 소비 이벤트 없이 현재 입력 잠금
+        { // 전투 입력 종료 시작
+            if (!CanAct) return; // 입력이 가능할 때만 종료
+            CancelConnection(); // 아직 확정되지 않은 경로 정리
+            turn.MarkActed(); // 현재 보드의 재입력 방지
+            boardView.SetLocked(true); // 보드 잠금 화면 적용
+            TurnStateChanged?.Invoke(); // 행동력 화면 갱신
+        } // 전투 입력 종료 끝
 
         public bool BeginConnection(BoardPosition position)
         {

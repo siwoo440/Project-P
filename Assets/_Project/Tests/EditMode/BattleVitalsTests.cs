@@ -35,6 +35,7 @@ namespace ProjectP.Tests.EditMode // 전투 수치 테스트 영역
         { // 체력과 보호막 확정 검증 시작
             var target = new BattleVitals(new CharacterStats(10, 0, 0, 0, 0)); // 최대 체력 10인 대상
             target.AddShield(0.6m); // 첫 보호막 소수점
+            target.Commit(finalizeShield: false); // 플레이어 턴 중간에 체력만 확정
             target.AddShield(0.7m); // 같은 턴 두 번째 보호막 소수점
             target.Commit(); // 보호막 획득 묶음 완료
             Assert.AreEqual(1m, target.Shield); // 합산 이후에만 소수점 버림

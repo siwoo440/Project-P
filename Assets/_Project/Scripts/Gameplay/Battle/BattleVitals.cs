@@ -64,10 +64,10 @@ namespace ProjectP.Gameplay.Battle // 전투 수치 영역
 
         public void ClearShield() => Shield = 0m; // 다음 플레이어 턴의 이전 보호막 제거
 
-        public void Commit() // 효과 묶음 적용 이후 수치 확정
+        public void Commit(bool finalizeShield = true) // 효과 묶음 적용 이후 수치 확정
         { // 체력·보호막 확정 시작
             if (IsAlive) Hp = Math.Max(1m, Math.Floor(Hp)); // 생존 체력 최소 1과 소수점 버림
-            Shield = Math.Floor(Shield); // 보호막 소수점 버림
+            if (finalizeShield) Shield = Math.Floor(Shield); // 같은 턴의 보호막 추가가 끝난 뒤 소수점 버림
         } // 체력·보호막 확정 끝
 
         public void ApplyStatus(BattleStatusKind kind, decimal amount, int duration) // 일반 효과 적용 또는 지속 시간 갱신

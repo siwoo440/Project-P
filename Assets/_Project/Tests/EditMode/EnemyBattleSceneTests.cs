@@ -129,6 +129,27 @@ namespace ProjectP.Tests.EditMode // 적 에셋과 개발 씬 검증
             GameObject.Find("PreviewAdvance").GetComponent<Button>().onClick.Invoke(); // 적 단계 완료와 다음 플레이어 턴
             Assert.AreEqual(2, puzzle.TurnNumber); // 새로운 플레이어 턴 확인
             Assert.IsTrue(puzzle.CanAct); // 시작 순서 처리 후 보드 입력 재개
+
+            var skill = GameObject.Find("PartySkill1").GetComponent<Button>(); // 메인의 실제 대표 스킬 버튼
+            var supportSkill = GameObject.Find("PartySkill2").GetComponent<Button>(); // 다른 파티 대표 스킬 버튼
+            var skillText = skill.GetComponentInChildren<TMP_Text>(); // 실제 버튼의 쿨타임 글자
+            var targetHp = Label(cards[selected], "HpLabel"); // 스킬 사용 전 공격 대상 체력
+            Assert.IsTrue(puzzle.BeginConnection(first)); // 플레이어가 보석 연결을 그리기 시작
+            Assert.IsFalse(skill.interactable); // 드래그 중에는 대표 스킬 버튼 잠김
+            skill.onClick.Invoke(); // 프로그램 호출에서도 전투 규칙으로 차단
+            Assert.AreEqual(targetHp, Label(cards[selected], "HpLabel")); // 드래그에 스킬 피해 미발생
+            puzzle.CancelConnection(); // 보석 경로 취소로 스킬 사용 가능
+            Assert.IsTrue(skill.interactable); // 연결을 취소하면 스킬 버튼 복구
+            skill.onClick.Invoke(); // 메인 스킬로 선택 적 공격
+            Assert.AreNotEqual(targetHp, Label(cards[selected], "HpLabel")); // 실제 적 HP에 스킬 피해 반영
+            Assert.That(skillText.text, Does.Contain("3턴")); // 스킬 원본의 쿨타임 화면 반영
+            Assert.IsFalse(supportSkill.interactable); // 같은 턴의 다른 대표 스킬도 잠금
+            Assert.IsTrue(puzzle.CanAct); // 스킬 사용 뒤 보석 입력은 가능
+            var advance = GameObject.Find("PreviewAdvance").GetComponent<Button>(); // 실제 전투 턴 조작 버튼
+            advance.onClick.Invoke(); // 보석 없이 턴 넘기기
+            advance.onClick.Invoke(); // 다음 플레이어 턴 시작
+            Assert.That(skillText.text, Does.Contain("2턴")); // 다음 턴의 쿨타임 1 차감
+            Assert.IsTrue(supportSkill.interactable); // 새 턴에서 다른 대표 스킬 사용 가능
             yield return new ExitPlayMode(); // 에디터 모드 복귀
         } // 전투 턴 검증 끝
 

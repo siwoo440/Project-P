@@ -30,18 +30,20 @@ namespace ProjectP.Gameplay.Battle // 전투 실행 데이터 영역
         private readonly EnemyActionState[] enemyActions; // 적마다 독립적인 행동 상태
         private readonly TargetSelection targets; // 생존 적과 현재 대상
         private readonly int maxGemDelay; // 한 턴에 같은 적에게 적용 가능한 지연
+        private readonly decimal recoveryMultiplier; // 편성 패시브의 회복량 비율
 
         public BattleEncounter(int playerMaxHp, IReadOnlyList<BattleEnemySeed> enemies, int maxGemDelay, Random random) // 방어 없는 기본 검증용 메인
             : this(new CharacterStats(playerMaxHp, 0, 0, 0, 0), enemies, maxGemDelay, random) // 전투원 능력치 생성 위임
         { // 기본 전투 초기화 시작
         } // 기본 전투 초기화 끝
 
-        public BattleEncounter(CharacterStats playerStats, IReadOnlyList<BattleEnemySeed> enemies, int maxGemDelay, Random random) // 메인 능력치와 적 배치로 전투 준비
+        public BattleEncounter(CharacterStats playerStats, IReadOnlyList<BattleEnemySeed> enemies, int maxGemDelay, Random random, decimal recoveryMultiplier = 1m) // 메인 능력치와 적 배치로 전투 준비
         { // 전투 초기화 시작
             if (enemies == null || enemies.Count < 1 || enemies.Count > MaxEnemyCount) throw new ArgumentOutOfRangeException(nameof(enemies)); // 전투 적 수 범위 확인
             if (maxGemDelay < 0) throw new ArgumentOutOfRangeException(nameof(maxGemDelay)); // 지연 한도 확인
             Player = new BattleVitals(playerStats); // 메인 체력과 보호 상태 초기화
             this.maxGemDelay = maxGemDelay; // 적별 지연 한도 저장
+            this.recoveryMultiplier = Math.Max(0m, recoveryMultiplier); // 편성에서 합산한 회복 비율 보관
             targets = new TargetSelection(enemies.Count, random); // 왼쪽 첫 적과 난수 기반 대상 변경
             enemyVitals = new BattleVitals[enemies.Count]; // 적별 생명 상태 배열
             enemyActions = new EnemyActionState[enemies.Count]; // 적별 행동 상태 배열
@@ -60,6 +62,7 @@ namespace ProjectP.Gameplay.Battle // 전투 실행 데이터 영역
         public int TargetIndex => targets.Current; // 현재 대상 순번과 전멸 시 -1
         public int EnemyCount => enemyVitals.Length; // 배치한 적 수
         public bool CanContinue => Player.IsAlive && targets.HasTarget; // 양쪽 모두 생존 여부
+        public bool HasWon => Turns.Phase == BattleTurnPhase.Ended && Player.IsAlive && !targets.HasTarget; // 적 전멸로 확정된 승리
 
         public decimal EnemyHp(int index) => enemyVitals[index].Hp; // 순번에 해당하는 적의 체력
         public EnemyActionState EnemyAction(int index) => enemyActions[index]; // 순번에 해당하는 적의 행동 상태
@@ -78,6 +81,8 @@ namespace ProjectP.Gameplay.Battle // 전투 실행 데이터 영역
 
         public void ApplyPlayerDamage(decimal amount, SkillDamageType type = SkillDamageType.None) => Player.TakeDamage(amount, type); // 메인 방어와 보호막을 적용한 피해
 
+        public void HealPlayer(decimal amount) => Player.Heal(amount * recoveryMultiplier); // 모든 회복에 공통 편성 보너스 적용
+
         public void ApplyEnemyStatus(int index, BattleStatusKind kind, decimal amount, int duration) => enemyVitals[index].ApplyStatus(kind, amount, duration); // 지정한 적에게 지속 효과 적용
 
         public void ApplyGemEffects(EffectSummary summary) // 경로의 효과를 앞 보석부터 순차 적용
@@ -88,7 +93,7 @@ namespace ProjectP.Gameplay.Battle // 전투 실행 데이터 영역
             { // 경로 효과 분기 시작
                 if (effect.Kind == GemEffectKind.Heal) // 메인 캐릭터 회복 여부
                 { // 회복 효과 시작
-                    Player.Heal(effect.Amount); // 적이 모두 쓰러진 뒤의 회복도 적용
+                    HealPlayer(effect.Amount); // 적이 모두 쓰러진 뒤의 회복도 적용
                     continue; // 회복 대상은 메인 캐릭터 고정
                 } // 회복 효과 끝
                 if (effect.Kind != GemEffectKind.PhysicalDamage && effect.Kind != GemEffectKind.MagicDamage && effect.Kind != GemEffectKind.Delay) continue; // 전투 대상이 있는 효과만 처리
@@ -104,6 +109,31 @@ namespace ProjectP.Gameplay.Battle // 전투 실행 데이터 영역
                 } // 전체 대상 효과 산정 끝
             } // 경로 효과 분기 끝
         } // 경로 효과 적용 끝
+
+        internal bool ApplySkillDamage(SkillTargetType target, SkillDamageType type, decimal amount) // 대표 스킬의 단일·전체 피해
+        { // 스킬 공격 시작
+            if (!targets.HasTarget || type == SkillDamageType.None) return false; // 공격 대상과 피해 유형 검사
+            if (target == SkillTargetType.SelectedEnemy) // 현재 선택한 적에게만 공격
+            { // 단일 스킬 시작
+                DamageEnemy(TargetIndex, type, amount); // 선택한 대상의 상태와 방어 적용
+                return true; // 단일 피해 적용
+            } // 단일 스킬 끝
+
+            if (target != SkillTargetType.AllEnemies) return false; // 보드 또는 메인 대상에서 공격 생략
+            for (var i = 0; i < EnemyCount; i++) // 전체 공격은 살아 있는 적 순회
+            { // 전체 스킬 피해 시작
+                if (IsEnemyAlive(i)) DamageEnemy(i, type, amount); // 살아 있는 적마다 피해 적용
+            } // 전체 스킬 피해 끝
+
+            return true; // 전체 피해 적용
+        } // 스킬 공격 끝
+
+        internal void FinishSkillEffects() // 대표 스킬 효과를 즉시 확정
+        { // 스킬 효과 완료 시작
+            var canContinue = CanContinue; // 보석 입력이 뒤따르는지 확인
+            CommitVitals(finalizeShield: !canContinue); // 계속되는 턴의 보호막은 같은 턴 추가 획득에 대비해 보존
+            if (!canContinue) Turns.EndAfterSkill(); // 마지막 적 처치 후 즉시 승리
+        } // 스킬 효과 완료 끝
 
         public bool FinishPlayerAction() // 보석 낙하·보충 완료 또는 턴 넘기기 처리
         { // 적 차례 준비 시작
@@ -154,10 +184,10 @@ namespace ProjectP.Gameplay.Battle // 전투 실행 데이터 영역
             } // 시작 처리 단계 비교 끝
         } // 턴 시작 효과 적용 끝
 
-        private void CommitVitals() // 현재 효과 묶음의 양쪽 수치 확정
+        private void CommitVitals(bool finalizeShield = true) // 현재 효과 묶음의 양쪽 수치 확정
         { // 체력과 보호막 확정 시작
-            Player.Commit(); // 메인 체력과 보호막 확정
-            foreach (var enemy in enemyVitals) enemy.Commit(); // 적별 체력과 보호막 확정
+            Player.Commit(finalizeShield); // 메인 체력과 보호막 확정
+            foreach (var enemy in enemyVitals) enemy.Commit(finalizeShield); // 적별 체력과 보호막 확정
         } // 체력과 보호막 확정 끝
 
         private void ApplyEnemyEffect(int index, GemEffectEvent effect, GemDelayBudget delay) // 적 한 마리에게 보석 효과 적용
@@ -169,9 +199,14 @@ namespace ProjectP.Gameplay.Battle // 전투 실행 데이터 영역
             } // 지연 처리 끝
 
             var type = effect.Kind == GemEffectKind.PhysicalDamage ? SkillDamageType.Physical : SkillDamageType.Magic; // 보석 피해에 대응하는 방어 유형
-            enemyVitals[index].TakeDamage(effect.Amount * Player.AttackMultiplier, type); // 공격 상태와 적 방어를 순서대로 적용
-            UpdateTargetAfterDamage(index); // 다음 효과가 적용되기 전 대상 확인
+            DamageEnemy(index, type, effect.Amount * Player.AttackMultiplier); // 공격 상태와 적 방어를 순서대로 적용
         } // 대상 효과 끝
+
+        private void DamageEnemy(int index, SkillDamageType type, decimal amount) // 보석과 스킬의 공통 적 피해
+        { // 적 피해 적용 시작
+            enemyVitals[index].TakeDamage(amount, type); // 대상 방어·보호막이 적용된 피해
+            UpdateTargetAfterDamage(index); // 다음 효과가 적용되기 전 대상 확인
+        } // 적 피해 적용 끝
 
         private void UpdateTargetAfterDamage(int index) // 쓰러진 적의 공격 대상 상태 갱신
         { // 공격 대상 갱신 시작

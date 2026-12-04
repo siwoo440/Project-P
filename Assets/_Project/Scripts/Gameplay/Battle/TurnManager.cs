@@ -70,6 +70,11 @@ namespace ProjectP.Gameplay.Battle // 전투 턴 진행 영역
             return true; // 정상 완료 신호
         } // 플레이어 행동 완료 끝
 
+        public void EndAfterSkill() // 스킬로 마지막 적을 쓰러뜨린 턴 종료
+        { // 스킬 종료 처리 시작
+            if (Phase == BattleTurnPhase.PlayerInput) Phase = BattleTurnPhase.Ended; // 보석과 적 단계를 생략한 즉시 종료
+        } // 스킬 종료 처리 끝
+
         public bool CompleteEnemyPhase(bool canContinue = true) // 적 행동 처리를 마친 뒤 다음 플레이어 턴 대기
         { // 적 단계 완료 시작
             if (Phase != BattleTurnPhase.Enemy) return false; // 적 단계 중에만 전환 가능

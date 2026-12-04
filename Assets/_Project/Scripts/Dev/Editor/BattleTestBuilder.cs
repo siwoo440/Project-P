@@ -46,6 +46,13 @@ namespace ProjectP.EditorTools // 전투 개발 씬 조립 영역
             serialized.ApplyModifiedPropertiesWithoutUndo(); // 개발 전투 씬에 퍼즐 연결 저장
             var input = PuzzleTestBuilder.BuildBoard(ui, root.transform, puzzle, PuzzleTestBuilder.BoardSize(config), new Vector2(0f, -215f), 0.58f); // 적 아래에 공통 퍼즐 보드 배치
             PuzzleTestBuilder.BuildActionPointTab(ui, root.transform, puzzle, -39f); // 실제 전투 보드의 행동력 표시
+            var skills = new Button[1 + PartyFormation.PassiveSlotCount]; // 메인과 패시브 3명의 스킬 버튼
+            for (var i = 0; i < skills.Length; i++) // 화면 왼쪽에 대표 스킬 네 슬롯 배치
+            { // 스킬 조작 버튼 조립 시작
+                var button = ui.Button($"PartySkill{i + 1}", root.transform, "", ButtonStyle.Secondary, 23f); // 대표 스킬 사용 버튼
+                UIFactory.Place(button.GetComponent<RectTransform>(), new Vector2(340f, 56f), new Vector2(-638f, -114f - i * 68f)); // 보드 왼쪽 상하 배치
+                skills[i] = button; // 전투 컨트롤러 참조에 추가
+            } // 스킬 조작 버튼 조립 끝
 
             var footer = ui.Card("PreviewControls", root.transform, new Vector2(1660f, 124f), new Vector2(0f, -468f)); // 하단 예고와 전투 조작 영역
             var target = ui.Text("TargetStats", footer, "예고 대상", 24f, ui.Theme.textPrimary, FontStyles.Bold, TextAlignmentOptions.MidlineLeft); // 방어력과 저항력 안내
@@ -63,6 +70,7 @@ namespace ProjectP.EditorTools // 전투 개발 씬 조립 영역
                 ("battleMode", mode), ("battleModeLabel", mode.GetComponentInChildren<TMP_Text>()), // 전투 모드와 버튼 문구 연결
                 ("advanceLabel", advance.GetComponentInChildren<TMP_Text>()), ("waveLabel", count), ("targetStatsLabel", target)); // 갱신할 버튼과 상태 글자 참조
             UIFactory.WireArray(panel, "cards", cards); // 다섯 적 카드 연결
+            UIFactory.WireArray(panel, "skillButtons", skills); // 네 스킬 버튼 연결
             UIFactory.Wire(input, ("cancelOverlay", PuzzleTestBuilder.BuildCancelOverlay(ui, root.transform))); // 드래그 취소 표시 연결
             UIFactory.SetLayerRecursively(root, LayerMask.NameToLayer("UI")); // 화면 전체 UI 레이어 적용
             UIFactory.SaveScene(scene); // 생성한 개발 전투 씬 저장
