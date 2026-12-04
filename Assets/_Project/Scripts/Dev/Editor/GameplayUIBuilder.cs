@@ -1,0 +1,104 @@
+using ProjectP.Data; // 공통 보드 크기와 편성 슬롯 수
+using ProjectP.Gameplay.Puzzle; // 상시 표시할 실제 퍼즐 보드
+using ProjectP.Gameplay.Stage; // 상태별 공통 HUD 제어
+using TMPro; // 공통 화면 문구와 대표 스킬 이름
+using UnityEditor; // 씬 조립 버튼과 직렬화 연결
+using UnityEngine; // 씬 UI 좌표와 오브젝트
+using UnityEngine.UI; // 공통 HUD 버튼
+
+namespace ProjectP.EditorTools // 정식 Gameplay 씬 조립 영역
+{ // Gameplay 조립 시작
+    internal static class GameplayUIBuilder // 이동·전투·보상을 공유하는 한 씬의 공통 화면
+    { // 게임 화면 조립 시작
+        private const string ScenePath = "Assets/_Project/Scenes/03_Gameplay.unity"; // 빌드에 등록된 정식 게임 씬
+        private const string RootName = "[GameplayUI]"; // 재조립 시 교체할 화면 루트
+
+        [MenuItem("Project P/Rebuild/03_Gameplay UI")] // 독립적인 Gameplay 화면 재생성 명령
+        public static void Rebuild() => Build(UIFactory.Load()); // 에디터 메뉴와 배치 모드에서 공통 실행
+
+        public static void Build(UIFactory ui) // 기획서 7.1의 공통 배치 적용
+        { // Gameplay 씬 열기 시작
+            var scene = UIFactory.OpenScene(ScenePath); // 카메라와 기존 조명을 유지한 정식 씬 열기
+            UIFactory.RemoveRoots(scene, RootName); // 이전에 조립한 UI와 중복 이벤트 시스템 제거
+            UIFactory.CreateEventSystem(); // 마우스와 키보드 입력 시스템 설치
+            var root = ui.Canvas(RootName); // 1920×1080 공통 게임 화면
+            ui.Background(root.transform); // 기존 프로젝트 공통 배경
+
+            var puzzle = new GameObject("GameplayPuzzle").AddComponent<PuzzleManager>(); // 같은 씬에 유지하는 퍼즐 상태
+            puzzle.transform.SetParent(root.transform, false); // Gameplay 안에서 생성하고 씬 종료 시 함께 정리
+            var settings = new SerializedObject(puzzle); // 입력을 전투 단계에서 열도록 보드 설정
+            settings.FindProperty("autoNextTurn").boolValue = false; // 자동 턴 소모 비활성
+            settings.FindProperty("externalTurnFlow").boolValue = true; // 외부 전투 관리자의 시작 제어
+            settings.ApplyModifiedPropertiesWithoutUndo(); // 정식 Gameplay 씬에 보드 설정 저장
+
+            var header = ui.Card("GameplayHeader", root.transform, new Vector2(1730f, 104f), new Vector2(0f, 449f)); // 공통 상단 영역
+            var objective = ui.Text("GameplayObjective", header, "스테이지 선택", 31f, ui.Theme.textPrimary, FontStyles.Bold, TextAlignmentOptions.MidlineLeft); // 좌상단 현재 스테이지·방 정보
+            UIFactory.Place(objective.rectTransform, new Vector2(510f, 58f), new Vector2(-554f, 0f)); // 고정 위치의 진행 정보
+            PuzzleTestBuilder.BuildFeverGauge(ui, header, puzzle); // 상단 중앙에 실제 피버 표시
+            var options = AddButton(ui, header, "GameplaySettings", "설정", new Vector2(739f, 0f), 151f); // 상단 오른쪽 공통 설정
+
+            var config = AssetDatabase.LoadAssetAtPath<GameDatabase>("Assets/_Project/Data/GameDatabase.asset").Puzzle; // 실제 보드 행과 열 정의
+            var board = PuzzleTestBuilder.BuildBoard(ui, root.transform, puzzle, PuzzleTestBuilder.BoardSize(config), new Vector2(0f, -251f), 0.75f); // 중앙 하단에 항상 유지할 실제 보드
+            PuzzleTestBuilder.BuildActionPointTab(ui, root.transform, puzzle, -36f); // 보드 주변의 행동력 표시
+            var profile = ui.Card("GameplayMain", root.transform, new Vector2(350f, 125f), new Vector2(-655f, -319f)); // 좌하단 메인 상태 영역
+            var health = ui.Text("GameplayHealth", profile, "메인 캐릭터", 25f, ui.Theme.textPrimary, FontStyles.Bold); // 실제 체력 수치 글자
+            UIFactory.Place(health.rectTransform, new Vector2(322f, 74f), Vector2.zero); // 공통 체력 표시 위치
+            var skillLabels = BuildSkillSlots(ui, root.transform); // 보드 오른쪽의 대표 스킬 네 슬롯
+
+            var exploration = StatePanel(ui, root.transform, "GameplayExploration", "이동", "연결된 방으로 이동합니다."); // 같은 씬의 이동 상황 영역
+            var battle = StatePanel(ui, root.transform, "GameplayBattle", "전투", "현재 방의 전투를 진행합니다."); // 적 카드가 들어갈 공통 상황 영역
+            var reward = StatePanel(ui, root.transform, "GameplayReward", "전투 승리", "보상을 확인합니다."); // 보상 확인 패널
+            var defeat = StatePanel(ui, root.transform, "GameplayDefeat", "전투 패배", "현재 방의 전투에 다시 도전합니다."); // 같은 방 재도전 패널
+            var cleared = StatePanel(ui, root.transform, "GameplayCleared", "스테이지 클리어", "허브로 돌아갑니다."); // 클리어 후 복귀 패널
+            var missing = StatePanel(ui, root.transform, "GameplayMissingSession", "스테이지 선택", "허브에서 스테이지를 선택하세요."); // 진입 데이터가 없을 때 안내
+            var rewardContinue = AddButton(ui, reward, "GameplayRewardContinue", "계속", new Vector2(0f, -73f)); // 확인 후 이동 복귀
+            var retry = AddButton(ui, defeat, "GameplayRetry", "재도전", new Vector2(0f, -73f)); // 전투 재도전
+            var clearedReturn = AddButton(ui, cleared, "GameplayClearedReturn", "허브로", new Vector2(0f, -73f)); // 클리어 후 허브 복귀
+            var missingReturn = AddButton(ui, missing, "GameplayMissingReturn", "허브로", new Vector2(0f, -73f)); // 스테이지 선택을 위한 허브 진입
+            var statePanels = new[] { exploration.gameObject, battle.gameObject, reward.gameObject, defeat.gameObject, cleared.gameObject }; // GameplayState 순서대로 상태 패널 준비
+            foreach (var panel in statePanels) panel.SetActive(false); // 세션 처리 전 겹쳐 보이는 패널 방지
+
+            UIFactory.Wire(board, ("cancelOverlay", PuzzleTestBuilder.BuildCancelOverlay(ui, root.transform))); // 공통 보드 외부 취소 표시
+            var optionsPanel = TitleUIBuilder.BuildSettingsPanel(ui, root.transform); // 기존 설정 창을 조립해 재사용
+            var controller = root.AddComponent<GameplayUIController>(); // 세션 수신과 패널 전환 연결
+            UIFactory.Wire(controller, ("objective", objective), ("health", health), ("noSessionPanel", missing.gameObject), // 공통 진행 정보와 초기 안내 연결
+                ("continueReward", rewardContinue), ("retry", retry), ("clearedReturn", clearedReturn), ("missingReturn", missingReturn), // 상태 패널 조작 연결
+                ("settingsButton", options), ("settings", optionsPanel)); // 기존 설정 패널 연결
+            UIFactory.WireArray(controller, "skills", skillLabels); // 공통 스킬 슬롯 표시 연결
+            UIFactory.WireArray(controller, "statePanels", statePanels); // Scene을 유지한 상태 패널 전환
+            UIFactory.SetLayerRecursively(root, LayerMask.NameToLayer("UI")); // 공통 캔버스에 UI 레이어 적용
+            UIFactory.SaveScene(scene); // 빌드가 읽을 실제 Scene 에셋 저장
+            Debug.Log("[GameplayUIBuilder] 03_Gameplay 화면 조립 완료"); // 배치 검증용 결과 표시
+        } // Gameplay 씬 저장 끝
+
+        private static TMP_Text[] BuildSkillSlots(UIFactory ui, Transform parent) // 네 대표 스킬의 공통 위치 조립
+        { // 스킬 HUD 조립 시작
+            var skills = ui.Card("GameplaySkills", parent, new Vector2(350f, 303f), new Vector2(655f, -252f)); // 보드 오른쪽의 고정 스킬 영역
+            var labels = new TMP_Text[1 + PartyFormation.PassiveSlotCount]; // 메인 스킬 1개와 패시브 스킬 3개
+            for (var i = 0; i < labels.Length; i++) // 네 스킬 슬롯을 같은 위치에 유지
+            { // 스킬 슬롯 배치 시작
+                var button = AddButton(ui, skills, $"GameplaySkill{i + 1}", "", new Vector2(0f, 99f - 66f * i), 298f); // 전투 연결에 사용할 스킬 버튼
+                button.interactable = false; // 전투 진입 전과 이동 중엔 버튼 잠금
+                labels[i] = button.GetComponentInChildren<TMP_Text>(); // 세션의 스킬 슬롯 이름 표시
+            } // 스킬 슬롯 배치 끝
+            return labels; // 공통 화면에서 사용할 표현 부품
+        } // 스킬 HUD 조립 끝
+
+        private static RectTransform StatePanel(UIFactory ui, Transform parent, string name, string title, string body) // 같은 상황 영역을 쓰는 상태 화면
+        { // 공통 상태 패널 조립 시작
+            var panel = ui.Card(name, parent, new Vector2(1100f, 234f), new Vector2(0f, 188f)); // 공통 보드 위쪽의 상황 패널
+            var heading = ui.Text("Title", panel, title, 42f, ui.Theme.textPrimary, FontStyles.Bold); // 상태와 결과 이름
+            UIFactory.Place(heading.rectTransform, new Vector2(980f, 65f), new Vector2(0f, 55f)); // 중앙 패널 위쪽 제목
+            var text = ui.Text("Body", panel, body, 25f, ui.Theme.textSecondary); // 상태에 따른 설명 또는 다음 행동 내용
+            UIFactory.Place(text.rectTransform, new Vector2(950f, 44f), new Vector2(0f, -6f)); // 제목 아래의 상태 정보
+            return panel; // 상태 진입 시 활성화할 화면
+        } // 공통 상태 패널 조립 끝
+
+        private static Button AddButton(UIFactory ui, Transform parent, string name, string label, Vector2 position, float width = 226f) // 기존 스타일의 Gameplay 버튼
+        { // 상태 조작 버튼 조립 시작
+            var button = ui.Button(name, parent, label, ButtonStyle.Secondary, 25f); // 다른 장면과 동일한 버튼 스타일
+            UIFactory.Place(button.GetComponent<RectTransform>(), new Vector2(width, 52f), position); // 고정된 HUD 배치 좌표
+            return button; // 실제 상태 전환과 연결할 참조
+        } // 상태 조작 버튼 조립 끝
+    } // 게임 화면 조립 끝
+} // Gameplay 조립 끝

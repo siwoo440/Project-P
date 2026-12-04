@@ -110,7 +110,7 @@ namespace ProjectP.EditorTools
             return dialog;
         }
 
-        private static SettingsPanel BuildSettingsPanel(UIFactory ui, Transform parent)
+        internal static SettingsPanel BuildSettingsPanel(UIFactory ui, Transform parent) // 타이틀과 스테이지의 공통 설정창 조립
         {
             var theme = ui.Theme;
             var dim = ui.Dim("SettingsPanel", parent);

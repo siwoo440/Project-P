@@ -227,7 +227,7 @@ namespace ProjectP.EditorTools
             return new TopBar(turn, nextTurn, autoTurn, minus, plus, value);
         }
 
-        private static void BuildFeverGauge(UIFactory ui, Transform parent, PuzzleManager puzzle) // 피버 화면 조립
+        internal static void BuildFeverGauge(UIFactory ui, Transform parent, PuzzleManager puzzle) // 개발 씬과 Gameplay의 공통 피버 화면 조립
         { // 게이지 조립 시작
             var label = ui.Text("FeverLabel", parent, "피버 0 / 100", 24f, ui.Theme.accent, FontStyles.Bold); // 초기 피버 충전 안내
             UIFactory.Anchor(label.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(258f, 36f), new Vector2(0f, 15f)); // 상단 중앙 피버 문구

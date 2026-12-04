@@ -3,6 +3,15 @@ using System.Collections.Generic;
 
 namespace ProjectP.Data
 {
+    public enum GameplayState // 스테이지 안에서 유지하는 화면·전투 상태
+    { // Gameplay 상태 시작
+        Exploration, // 연결된 방으로 이동하는 단계
+        Battle, // 현재 전투가 진행 중인 단계
+        Reward, // 승리 후 보상 확인 단계
+        Defeat, // 패배 후 현재 전투 재도전 단계
+        Cleared // 스테이지를 종료하고 허브로 복귀하는 단계
+    } // Gameplay 상태 끝
+
     /// <summary>
     /// 스테이지 1회 진행 동안만 존재하는 상태. 스테이지 종료 시 통째로 폐기한다.
     ///
@@ -19,6 +28,7 @@ namespace ProjectP.Data
         // --- 스테이지 진행 ---
         public string stageId;
         public int currentRoomIndex;
+        public GameplayState gameplayState; // 열린 Gameplay 상태의 세션 값
 
         /// <summary>지나온 방 순서. 후퇴·재방문 금지 판정에 사용한다. 기획서 4.2</summary>
         public List<int> visitedPath = new List<int>();
