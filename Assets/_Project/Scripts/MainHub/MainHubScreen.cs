@@ -37,10 +37,11 @@ namespace ProjectP.MainHub // 메인 허브 화면 영역
         [SerializeField] private TMP_Text growthCurrency; // 공용 영구 성장 재화
         [SerializeField] private TMP_Text growthOverview; // 성장 패널의 실제 보유 재화
         [SerializeField] private TMP_Text prototypeParty; // 다음 도전에 적용할 확정 편성
+        [SerializeField] private StageSelectPanel stageSelection; // 정식 선택 화면과 프로토타입 바로 가기
 
         private void Start() // 허브의 실제 플레이 시작 조작 연결
         { // 허브 조작 초기화 시작
-            startPrototype.onClick.AddListener(EnterPrototype); // 대표 편성으로 입장 요청
+            startPrototype.onClick.AddListener(OpenPrototype); // 같은 입장 확인 경로로 프로토타입 선택
             returnTitle.onClick.AddListener(() => GameServices.Scenes.Load(SceneNames.Title)); // 공통 SceneFlow로 타이틀 이동
             settingsButton.onClick.AddListener(settings.Open); // 공통 볼륨 설정 열기
             selectStage.onClick.AddListener(() => ShowPanel(MainHubPanel.Stages)); // 홈의 스테이지 선택 진입
@@ -93,21 +94,23 @@ namespace ProjectP.MainHub // 메인 허브 화면 영역
             Launch(save.CopyForUpdate().suspendedSession); // 저장 원본을 유지하며 현재 도전으로 진입
         } // 중단한 도전으로 이동 끝
 
-        private void EnterPrototype() // 프로토타입 스테이지의 실제 입장 처리
-        { // 대표 파티 입장 시작
-            if (GameServices.Scenes.IsLoading) return; // 이미 진행 중인 씬 전환 중복 방지
+        private void OpenPrototype() // 기존 바로 가기로 프로토타입의 정식 입장 확인 열기
+        { // 프로토타입 선택 시작
+            ShowPanel(MainHubPanel.Stages); // 정식 스테이지 선택 패널 전환
+            stageSelection.ReviewStage(prototypeStageId); // 해당 스테이지와 확정 파티 확인
+        } // 프로토타입 선택 끝
+
+        public bool TryStartStage(string stageId, out string feedback) // 선택한 스테이지를 실제 Gameplay로 시작
+        { // 정식 스테이지 시작 요청
             var save = GameServices.Save.Data; // 실제 보유 캐릭터와 스킬 성장
             var database = GameServices.Data.Database; // 카탈로그에 등록한 스테이지 원본
-            if (!StageEntry.TryCreate(database, save, prototypeStageId, out var session, out var feedback)) // 실제 확정 편성으로 첫 스테이지 생성
-            { // 대표 파티 입장 실패 시작
-                status.text = feedback; // 다음 조치를 확인할 실패 원인 안내
-                return; // 유효한 스테이지 생성 전에는 허브 유지
-            } // 대표 파티 입장 실패 끝
+            if (!StageEntry.TryCreate(database, save, stageId, out var session, out feedback)) return false; // 스테이지와 편성을 검증한 다음 새 세션 생성
+            if (Launch(session)) return true; // 준비한 도전을 정식 Gameplay에 전달
+            feedback = "스테이지를 열지 못했습니다."; // 전환 실패 원인에 맞는 화면 안내
+            return false; // 기존 허브에서 재시도 가능
+        } // 정식 스테이지 시작 요청 끝
 
-            Launch(session); // 위에서 검증한 새 스테이지로 전환
-        } // 대표 파티 입장 끝
-
-        private void Launch(SessionData session) // 새 도전과 이어하기의 공통 씬 입장 처리
+        private bool Launch(SessionData session) // 새 도전과 이어하기의 공통 씬 입장 처리
         { // 스테이지 전환 요청 시작
             if (StageEntry.TryEnter(session)) // 세션 전달과 03_Gameplay 로딩 성공 확인
             { // 스테이지 전환 시작 화면
@@ -115,7 +118,9 @@ namespace ProjectP.MainHub // 메인 허브 화면 영역
                 resume.interactable = false; // 보관한 스테이지의 중복 요청 방지
                 returnTitle.interactable = false; // 같은 프레임의 두 씬 요청 충돌 방지
                 status.text = "스테이지 준비 중"; // 실제 씬 전환이 끝날 때까지 표시
+                return true; // 신설 또는 중단 도전의 씬 전환 시작
             } // 스테이지 전환 시작 화면 끝
+            return false; // 전환을 시작하지 못한 입력의 결과
         } // 스테이지 전환 요청 끝
     } // 허브 화면 끝
 } // 메인 허브 끝

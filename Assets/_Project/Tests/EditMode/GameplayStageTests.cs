@@ -68,9 +68,7 @@ namespace ProjectP.Tests.EditMode // 스테이지 화면 검증 영역
             while ((SceneManager.GetActiveScene().name != SceneNames.MainHub || GameServices.Scenes.IsLoading) && Time.realtimeSinceStartup < deadline) yield return null; // 실제 MainHub 씬과 서비스 대기
             yield return null; // 허브 입장 버튼 Start 초기화 프레임
             VerifyMainHubPanels(); // 동일한 허브 씬의 진행 정보와 패널 전환 검증
-            var entry = GameObject.Find("PrototypeStageStart"); // 허브의 실제 프로토타입 입장 버튼
-            Assert.IsNotNull(entry, "정식 MainHub의 프로토타입 입장 버튼"); // 실제 시작 경로 확인
-            entry.GetComponent<Button>().onClick.Invoke(); // 대표 파티 검증과 세션 생성·전환 실행
+            EnterStageFromCatalog(); // 정식 스테이지 선택과 편성 확인을 거쳐 입장
             deadline = Time.realtimeSinceStartup + 20f; // Gameplay가 열릴 때까지 대기 제한
             while ((SceneManager.GetActiveScene().name != SceneNames.Gameplay || GameServices.Scenes.IsLoading) && Time.realtimeSinceStartup < deadline) yield return null; // 부트와 씬 전환 완료 대기
             yield return null; // 컨트롤러와 보드의 Start 초기화 프레임
@@ -224,6 +222,25 @@ namespace ProjectP.Tests.EditMode // 스테이지 화면 검증 영역
                 File.Delete(path + ".tmp"); // 실패 시 남을 수 있는 임시 교체 파일 삭제
             } // 테스트 임시 상태 정리 끝
         } // 테스트 저장 연결 끝
+
+        private static void EnterStageFromCatalog() // 허브의 정식 접근 경로에서 재도전 검증
+        { // 정식 스테이지 입장 검사 시작
+            GameObject.Find("HubStageSelect").GetComponent<Button>().onClick.Invoke(); // 홈의 정식 스테이지 선택 버튼
+            var stage = GameObject.Find("StageChoice01"); // 현재 챕터의 등록된 스테이지 선택지
+            Assert.IsNotNull(stage, "정식 스테이지 선택 목록"); // 허브에 실제 카탈로그 표시
+            stage.GetComponent<Button>().onClick.Invoke(); // 이미 클리어한 스테이지 선택
+            Assert.That(GameObject.Find("StageDetails").GetComponent<TMP_Text>().text, Does.Contain("권장 Lv. 1")); // 실제 원본의 권장 레벨
+            var reward = GameObject.Find("StageRewardDetails").GetComponent<TMP_Text>().text; // 스테이지 보상표 미리보기
+            Assert.That(reward, Does.Contain("EXP 200")); // 실제 스테이지 정산용 경험치
+            Assert.That(reward, Does.Contain("최초 보상 수령 완료")); // 이미 받았던 최초 보상 표시
+            GameObject.Find("StageReview").GetComponent<Button>().onClick.Invoke(); // 새 도전의 확정 편성 검토
+            Assert.That(GameObject.Find("StagePartyReview").GetComponent<TMP_Text>().text, Does.Contain("CH006")); // 허브에서 확정한 실제 파티
+            Assert.IsFalse(GameServices.Game.HasPendingSession); // 최종 입장 전에는 새 세션 없음
+            var entry = GameObject.Find("StageEnter").GetComponent<Button>(); // 정식 스테이지 입장 확정
+            Assert.IsTrue(entry.interactable); // 이미 클리어한 스테이지 재도전 허용
+            entry.onClick.Invoke(); // 새 스테이지와 맵 생성 후 Gameplay 진입
+            Assert.IsTrue(GameServices.Game.HasPendingSession); // 선택 스테이지의 실제 세션 전달
+        } // 정식 스테이지 입장 검사 끝
 
         private static void WaitThroughEnemyTurns(StageManager stage) // 실제 턴 넘기기 버튼으로 패배까지 진행
         { // 적 공격을 받는 턴 진행 시작

@@ -2,6 +2,7 @@ using System.Collections; // Unity 테스트 반복자
 using System.Linq; // 보유 캐릭터와 능력치 검사
 using NUnit.Framework; // 데이터 검증
 using ProjectP.Data; // 캐릭터·스킬·저장 데이터
+using ProjectP.Gameplay.Stage; // 실제 스테이지 입장 준비
 using UnityEditor; // 실제 에셋 불러오기
 using UnityEngine; // 세션 직렬화 도구
 using UnityEngine.TestTools; // Unity 에디터 전용 검증
@@ -150,6 +151,39 @@ namespace ProjectP.Tests.EditMode // 캐릭터·파티 에셋 테스트
             } // 테스트용 정의 해제 끝
             yield break; // 대표 스킬 검증 완료
         } // 캐릭터 대표 스킬 검증 끝
+
+        [UnityTest] // 잠금 상태와 클리어 스테이지의 새 도전 확인
+        public IEnumerator StageEntry_LockedStageCannotEnterAndReplayCreatesIndependentMap() // 공식 입장 규칙 및 세션 분리
+        { // 새 스테이지 도전 검사 시작
+            var database = Object.Instantiate(LoadDatabase()); // 원본을 보호하는 테스트용 카탈로그
+            var original = database.GetStage("STAGE_PROTO_01"); // 실제 게임이 사용하는 스테이지
+            var stage = Object.Instantiate(original); // 챕터를 바꿔 잠금 상태를 재현할 복사본
+            try // 실패하더라도 카탈로그와 스테이지의 복사본 정리
+            { // 카탈로그 교체와 스테이지 검증 시작
+                using var stageAsset = new SerializedObject(stage); // 복제한 스테이지의 소속 챕터
+                stageAsset.FindProperty("chapterId").stringValue = "CHAPTER_02"; // 초기 진행이 접근할 수 없는 챕터
+                stageAsset.ApplyModifiedPropertiesWithoutUndo(); // 테스트용 챕터 정의 적용
+                using var catalog = new SerializedObject(database); // 잠긴 스테이지의 실제 입장 검증용 카탈로그
+                var index = Enumerable.Range(0, database.Stages.Count).Single(position => database.Stages[position] == original); // 원본 스테이지의 목록 위치
+                catalog.FindProperty("stages").GetArrayElementAtIndex(index).objectReferenceValue = stage; // 테스트용 스테이지 연결
+                catalog.ApplyModifiedPropertiesWithoutUndo(); // 등록 원본과 독립된 복제 데이터 적용
+                var save = NewSave(database); // 초기 진행과 기본 네 명 편성
+                Assert.IsFalse(StageEntry.TryCreate(database, save, stage.Id, out var locked, out _)); // 아직 열지 않은 챕터 입장 제한
+                Assert.IsNull(locked); // 잠긴 스테이지가 임시 세션을 만들지 않는지 확인
+                save.clearedStageIds.Add(stage.Id); // 기존에 클리어한 도전 기록 추가
+                Assert.IsTrue(StageEntry.TryCreate(database, save, stage.Id, out var first, out var error), error); // 완료한 도전의 재입장 허용
+                Assert.IsTrue(StageEntry.TryCreate(database, save, stage.Id, out var next, out error), error); // 같은 스테이지의 또 다른 새 도전
+                Assert.AreNotSame(first.map, next.map); // 서로 독립적으로 생성한 맵
+                Assert.AreNotSame(first.party.main, next.party.main); // 서로 독립적인 확정 편성 사본
+                Assert.That(next.map.rooms.Count, Is.InRange(stage.MinRoomCount, stage.MaxRoomCount)); // 실제 StageData 범위의 전체 방 수
+            } // 카탈로그 교체와 스테이지 검증 끝
+            finally // 테스트가 소유한 Unity 오브젝트 해제
+            { // 복제본 정리 시작
+                Object.DestroyImmediate(database); // 장 검증용 카탈로그 해제
+                Object.DestroyImmediate(stage); // 테스트용 스테이지 해제
+            } // 복제본 정리 끝
+            yield break; // 입장 규칙과 맵 검증 완료
+        } // 새 스테이지 도전 검사 끝
 
         private static GameDatabase LoadDatabase() // 실제 에셋 조회 도우미
         { // 에셋 조회 시작

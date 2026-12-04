@@ -21,6 +21,8 @@ namespace ProjectP.Data // 스테이지 원본 데이터 영역
 
         public string Id => stageId; // 스테이지 식별자
         public string ChapterId => chapterId; // 챕터 식별자
+        public int ChapterNumber => chapterId != null && chapterId.StartsWith("CHAPTER_", StringComparison.Ordinal) // 표준 챕터 식별자 확인
+            && int.TryParse(chapterId.AsSpan("CHAPTER_".Length), out var number) && number > 0 ? number : 0; // 유효한 챕터 진행 번호
         public int StageIndexInChapter => stageIndexInChapter; // 챕터 안의 진행 순번
         public int MinRoomCount => minRoomCount; // 생성할 전체 방 수의 하한
         public int MaxRoomCount => maxRoomCount; // 생성할 전체 방 수의 상한
