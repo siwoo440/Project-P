@@ -19,7 +19,9 @@ namespace ProjectP.Gameplay.Battle // 전투 행동 상태 영역
         public int RemainingTurns { get; private set; } // 남은 행동 카운트
         public int PatternIndex { get; private set; } // 현재 예고할 행동 순번
         public bool IsReady => RemainingTurns == 0; // 행동 가능한 상태
-        public float GaugeProgress => 1f - (float)RemainingTurns / baseActionCount; // 행동까지 진행된 게이지 비율
+        public float GaugeProgress => Math.Max(0f, 1f - (float)RemainingTurns / baseActionCount); // 지연을 반영한 행동 게이지 비율
+
+        public void Delay(int turns) => RemainingTurns += Math.Max(0, turns); // 적의 행동을 늦추는 보석 효과
 
         public void Tick() => RemainingTurns = Math.Max(0, RemainingTurns - 1); // 행동 카운트 한 칸 감소
 

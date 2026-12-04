@@ -1,5 +1,7 @@
+using ProjectP.Data; // 실제 퍼즐 설정 조회
 using ProjectP.Dev; // 개발 전투 결과 확인 컴포넌트
 using ProjectP.Gameplay.Battle; // 재사용하는 적 HUD
+using ProjectP.Gameplay.Puzzle; // 전투 모드에서 공유하는 실제 퍼즐 보드
 using TMPro; // 화면 글자와 버튼 안내
 using UnityEditor; // 조립 메뉴와 씬 에셋 편집
 using UnityEngine; // 화면 색과 위치
@@ -29,12 +31,23 @@ namespace ProjectP.EditorTools // 전투 개발 씬 조립 영역
             UIFactory.Place(count.rectTransform, new Vector2(380f, 56f), new Vector2(572f, 0f)); // 상단 오른쪽 배치 정보
 
             var strip = UIFactory.Rect("EnemyStrip", root.transform); // 적 카드의 가로 배치 영역
-            UIFactory.Place(strip, new Vector2(1710f, 488f), new Vector2(0f, 83f)); // 가운데 적 카드 배치
+            UIFactory.Place(strip, new Vector2(1710f, 488f), new Vector2(0f, 180f)); // 보드 위쪽에 적 카드 배치
+            strip.localScale = Vector3.one * 0.64f; // 보드와 다섯 적 카드를 한 화면에 맞춤
             UIFactory.Row(strip, 24f); // 활성 적 카드를 가운데로 정렬
-            var cards = new EnemyHudView[DevBattlePreview.MaxEnemyCount]; // 최대 동시 배치 수만큼 카드 준비
+            var cards = new EnemyHudView[BattleEncounter.MaxEnemyCount]; // 최대 동시 배치 수만큼 카드 준비
             for (var i = 0; i < cards.Length; i++) cards[i] = BuildEnemyCard(ui, strip, i); // 적 카드와 표시 부품 생성
 
-            var footer = ui.Card("PreviewControls", root.transform, new Vector2(1660f, 168f), new Vector2(0f, -320f)); // 하단 예고 조작 영역
+            var config = AssetDatabase.LoadAssetAtPath<GameDatabase>("Assets/_Project/Data/GameDatabase.asset").Puzzle; // 공통 퍼즐 보드의 크기와 설정
+            var puzzle = new GameObject("BattlePuzzle").AddComponent<PuzzleManager>(); // 전투에서도 실제 퍼즐 런타임 사용
+            puzzle.transform.SetParent(root.transform, false); // 전투 UI 재조립 대상에 포함
+            var serialized = new SerializedObject(puzzle); // 전투 보드 설정 기록
+            serialized.FindProperty("externalTurnFlow").boolValue = true; // 턴 관리자에서 보드 입력 시작
+            serialized.FindProperty("autoNextTurn").boolValue = false; // 자동 턴 진행을 전투 화면에 위임
+            serialized.ApplyModifiedPropertiesWithoutUndo(); // 개발 전투 씬에 퍼즐 연결 저장
+            var input = PuzzleTestBuilder.BuildBoard(ui, root.transform, puzzle, PuzzleTestBuilder.BoardSize(config), new Vector2(0f, -215f), 0.58f); // 적 아래에 공통 퍼즐 보드 배치
+            PuzzleTestBuilder.BuildActionPointTab(ui, root.transform, puzzle, -39f); // 실제 전투 보드의 행동력 표시
+
+            var footer = ui.Card("PreviewControls", root.transform, new Vector2(1660f, 124f), new Vector2(0f, -468f)); // 하단 예고와 전투 조작 영역
             var target = ui.Text("TargetStats", footer, "예고 대상", 24f, ui.Theme.textPrimary, FontStyles.Bold, TextAlignmentOptions.MidlineLeft); // 방어력과 저항력 안내
             UIFactory.Place(target.rectTransform, new Vector2(638f, 38f), new Vector2(-468f, 19f)); // 하단 왼쪽 대상 스탯
             var note = ui.Text("ForecastBasis", footer, "상태 효과·보호막 적용 전 예상 피해", 20f, ui.Theme.textSecondary, FontStyles.Normal, TextAlignmentOptions.MidlineLeft); // 예상 피해 수치의 적용 범위
@@ -43,11 +56,14 @@ namespace ProjectP.EditorTools // 전투 개발 씬 조립 영역
             var five = CreateButton(ui, footer, "PreviewFive", "적 5명", 24f, 150f, ButtonStyle.Secondary); // 5명 미리보기 버튼
             var advance = CreateButton(ui, footer, "PreviewAdvance", "카운트 -1", 233f, 224f, ButtonStyle.Primary); // 카운트와 다음 예고 조작
             var reset = CreateButton(ui, footer, "PreviewReset", "초기화", 450f, 156f, ButtonStyle.Secondary); // 현재 카운트 초기화 버튼
+            var mode = CreateButton(ui, footer, "BattleMode", "전투 검증", 662f, 204f, ButtonStyle.Secondary); // 적 예고와 실제 보드 전투 모드 전환
 
             var panel = root.AddComponent<DevBattlePreview>(); // 개발 씬 미리보기 제어 연결
-            UIFactory.Wire(panel, ("previewThree", three), ("previewFive", five), ("advance", advance), ("reset", reset), // 조작 버튼 참조
+            UIFactory.Wire(panel, ("puzzle", puzzle), ("previewThree", three), ("previewFive", five), ("advance", advance), ("reset", reset), // 보드와 조작 버튼 연결
+                ("battleMode", mode), ("battleModeLabel", mode.GetComponentInChildren<TMP_Text>()), // 전투 모드와 버튼 문구 연결
                 ("advanceLabel", advance.GetComponentInChildren<TMP_Text>()), ("waveLabel", count), ("targetStatsLabel", target)); // 갱신할 버튼과 상태 글자 참조
             UIFactory.WireArray(panel, "cards", cards); // 다섯 적 카드 연결
+            UIFactory.Wire(input, ("cancelOverlay", PuzzleTestBuilder.BuildCancelOverlay(ui, root.transform))); // 드래그 취소 표시 연결
             UIFactory.SetLayerRecursively(root, LayerMask.NameToLayer("UI")); // 화면 전체 UI 레이어 적용
             UIFactory.SaveScene(scene); // 생성한 개발 전투 씬 저장
             Debug.Log("[BattleTestBuilder] Dev_BattleTest 화면 조립 완료"); // 배치 검증용 완료 출력
@@ -84,9 +100,12 @@ namespace ProjectP.EditorTools // 전투 개발 씬 조립 영역
             UIFactory.Place(detail.rectTransform, new Vector2(258f, 57f), new Vector2(0f, -198f)); // 예상 피해 또는 지속 효과 위치
 
             var view = card.gameObject.AddComponent<EnemyHudView>(); // 재사용하는 적 HUD 표시 컴포넌트
+            var button = card.gameObject.AddComponent<Button>(); // 적 전체 카드에 대상 선택 버튼 추가
+            button.targetGraphic = card.Find("Body").GetComponent<Image>(); // 카드 배경을 클릭 영역으로 사용
+            button.transition = Selectable.Transition.None; // 배경 색 대신 대상 외곽선 강조
             UIFactory.Wire(view, ("portrait", portrait), ("nameLabel", name), ("hpLabel", hp), ("hpFill", hpFill), // 초상과 체력 연결
                 ("countLabel", timer), ("actionFill", actionFill), ("actionIcon", icon), ("actionLabel", action), // 행동 게이지와 예고 아이콘 연결
-                ("targetLabel", target), ("detailLabel", detail)); // 행동 대상과 상세 설명 연결
+                ("targetLabel", target), ("detailLabel", detail), ("border", card.Find("Border").GetComponent<Image>())); // 행동 정보와 대상 외곽선 연결
             return view; // 개발 씬에서 참조할 카드 반환
         } // 적 카드 조립 끝
 

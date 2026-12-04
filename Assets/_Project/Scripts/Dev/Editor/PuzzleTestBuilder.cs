@@ -53,7 +53,6 @@ namespace ProjectP.EditorTools
             UIFactory.RemoveRoots(scene, UIRootName, PuzzleRootName);
             UIFactory.CreateEventSystem();
 
-            var theme = ui.Theme;
             var puzzle = new GameObject(PuzzleRootName).AddComponent<PuzzleManager>();
 
             var root = ui.Canvas(UIRootName);
@@ -65,8 +64,7 @@ namespace ProjectP.EditorTools
             var (statusText, logText) = BuildLogCard(ui, root.transform);
 
             // 보드 카드: 행·열 수는 PuzzleConfig를 따른다.
-            var pitch = CellSize + Spacing;
-            var boardSize = new Vector2(config.Columns * pitch - Spacing, config.Rows * pitch - Spacing);
+            var boardSize = BoardSize(config); // 퍼즐과 전투 테스트가 공유하는 보드 크기
             var cardSize = boardSize + Vector2.one * (BoardPadding * 2f);
             var cardY = -540f + 36f + cardSize.y / 2f;
             // 양옆 세로 칸: 상단 카드 아래부터 보드 카드 아랫변까지.
@@ -78,42 +76,14 @@ namespace ProjectP.EditorTools
             // 보석 분포: 보드 오른쪽 세로 패널 (허수아비와 자리를 바꿈, 사용자 요청). 아래에 연속 보너스 안내.
             var (statTexts, summary) = BuildStatsPanel(ui, root.transform, database, config, side);
 
-            var boardCard = ui.Card("BoardCard", root.transform, cardSize, new Vector2(0f, cardY));
-
-            // 보드 영역: 칸 표시 + 마우스 입력. 입력을 받으려면 투명 Graphic이 필요하다.
-            // 위에서 떨어지는 새 보석은 보드 영역 밖에서는 보이지 않게 가린다(선택 외곽선이 잘리지 않도록 약간 여유).
-            var board = UIFactory.Rect("Board", boardCard);
-            UIFactory.Place(board, boardSize, Vector2.zero);
-            var hitArea = board.gameObject.AddComponent<Image>();
-            hitArea.color = Color.clear;
-            board.gameObject.AddComponent<RectMask2D>().padding = new Vector4(-12f, -12f, -12f, -12f);
-            board.gameObject.AddComponent<CanvasGroup>();
-            var boardView = board.gameObject.AddComponent<BoardView>();
-            var input = board.gameObject.AddComponent<BoardInput>();
-            UIFactory.Wire(boardView,
-                ("cellRoot", board), ("tileSprite", theme.gemTile), ("outlineSprite", theme.gemTileOutline), ("shadowSprite", theme.shadow),
-                ("glowSprite", theme.glow));
-            SetColor(boardView, "specialColor", theme.accent);
-
-            // 연결선 층: 보드 위에 같은 크기로 겹친다.
-            var overlay = UIFactory.Rect("Connection", boardCard);
-            UIFactory.Place(overlay, boardSize, Vector2.zero);
-            var connectionView = overlay.gameObject.AddComponent<ConnectionView>();
-            var (badge, badgeText) = CountBadge(ui, overlay);
-            UIFactory.Wire(connectionView,
-                ("puzzle", puzzle), ("boardView", boardView), ("lineRoot", overlay), ("dotSprite", theme.circle),
-                ("countBadge", badge), ("countText", badgeText), ("tagSprite", theme.rounded));
-            SetColor(connectionView, "lineColor", BootUIBuilder.WithAlpha(theme.accent, 0.85f));
-            SetColor(connectionView, "tagColor", BootUIBuilder.WithAlpha(theme.surface, 0.92f));
-            SetColor(connectionView, "tagTextColor", theme.accent);
-            SetColor(connectionView, "comboTagColor", theme.accentSecondary);
+            var input = BuildBoard(ui, root.transform, puzzle, boardSize, new Vector2(0f, cardY)); // 공통 보드 조작 화면 구성
 
             // 행동력: 보드 상단 중앙, 카드 윗변에 걸친다.
             BuildActionPointTab(ui, root.transform, puzzle, cardY + cardSize.y / 2f);
 
             var hint = ui.Text("Hint", root.transform,
                 "2개 이상 잇고 보드 안에서 놓기  ·  보드 밖에 놓기 / 우클릭 / ESC는 취소  ·  이전 보석으로 되돌리기", // 최신 경로 조작 안내
-                20f, theme.textSecondary);
+                20f, ui.Theme.textSecondary); // 퍼즐 조작 안내의 공통 보조 색
             UIFactory.AnchorBottom(hint.rectTransform, new Vector2(1700f, 28f), 4f);
 
             // 보석 효과 확인: 보드 왼쪽 위 메인 캐릭터·아래 연결 효과, 상단 가운데 허수아비, 떠오르는 숫자 층.
@@ -121,9 +91,8 @@ namespace ProjectP.EditorTools
 
             // 취소 상태 표시: 화면 맨 위에 겹치는 붉은 막. 입력은 막지 않는다.
             var cancelOverlay = BuildCancelOverlay(ui, root.transform);
-            UIFactory.Wire(input, ("puzzle", puzzle), ("boardView", boardView), ("cancelOverlay", cancelOverlay));
+            UIFactory.Wire(input, ("cancelOverlay", cancelOverlay)); // 화면 최상단의 취소 표시 연결
 
-            UIFactory.Wire(puzzle, ("boardView", boardView));
             UIFactory.Wire(panel,
                 ("puzzle", puzzle),
                 ("seedText", seedText),
@@ -146,6 +115,41 @@ namespace ProjectP.EditorTools
             UIFactory.SaveScene(scene);
             Debug.Log("[PuzzleTestBuilder] Dev_PuzzleTest 화면 조립 완료");
         }
+
+        internal static Vector2 BoardSize(PuzzleConfig config) => // 퍼즐 설정과 칸 사이 간격을 적용한 보드 크기
+            new Vector2(config.Columns * (CellSize + Spacing) - Spacing, config.Rows * (CellSize + Spacing) - Spacing); // 칸 바깥의 마지막 간격 제외
+
+        internal static BoardInput BuildBoard(UIFactory ui, Transform parent, PuzzleManager puzzle, Vector2 boardSize, Vector2 center, float scale = 1f) // 퍼즐과 전투가 공유하는 보드 조립
+        { // 공통 보드 조립 시작
+            var theme = ui.Theme; // 게임 공통 UI 테마
+            var card = ui.Card("BoardCard", parent, boardSize + Vector2.one * (BoardPadding * 2f), center); // 보드 여백을 포함한 공통 카드
+            card.localScale = Vector3.one * scale; // 배치된 화면에 맞춰 전체 크기 조정
+            var board = UIFactory.Rect("Board", card); // 보석 칸과 입력 영역
+            UIFactory.Place(board, boardSize, Vector2.zero); // 보드 카드 가운데 배치
+            var hitArea = board.gameObject.AddComponent<Image>(); // 드래그를 받을 입력 영역
+            hitArea.color = Color.clear; // 입력 영역 투명 처리
+            board.gameObject.AddComponent<RectMask2D>().padding = new Vector4(-12f, -12f, -12f, -12f); // 낙하 영역 마스크와 외곽선 여유
+            board.gameObject.AddComponent<CanvasGroup>(); // 보드 잠금 시 표시 그룹
+            var view = board.gameObject.AddComponent<BoardView>(); // 보석과 낙하 표시 컴포넌트
+            var input = board.gameObject.AddComponent<BoardInput>(); // 드래그 상호작용 컴포넌트
+            UIFactory.Wire(view, ("cellRoot", board), ("tileSprite", theme.gemTile), ("outlineSprite", theme.gemTileOutline), // 실제 보드 칸의 스타일
+                ("shadowSprite", theme.shadow), ("glowSprite", theme.glow)); // 보석 그림자와 강화 효과
+            SetColor(view, "specialColor", theme.accent); // 강화 보석 강조 색
+            UIFactory.Wire(input, ("puzzle", puzzle), ("boardView", view)); // 입력으로 실제 퍼즐 상태 제어
+            UIFactory.Wire(puzzle, ("boardView", view)); // 퍼즐 상태에서 실제 보드 그리기
+
+            var overlay = UIFactory.Rect("Connection", card); // 보드 위 연결선 레이어
+            UIFactory.Place(overlay, boardSize, Vector2.zero); // 보드와 같은 위치에 겹침
+            var connection = overlay.gameObject.AddComponent<ConnectionView>(); // 연결선과 보석 수 표시
+            var (badge, badgeText) = CountBadge(ui, overlay); // 현재 경로 길이 표시 부품
+            UIFactory.Wire(connection, ("puzzle", puzzle), ("boardView", view), ("lineRoot", overlay), ("dotSprite", theme.circle), // 경로 위치와 선 연결
+                ("countBadge", badge), ("countText", badgeText), ("tagSprite", theme.rounded)); // 경로 수와 배율 스타일 연결
+            SetColor(connection, "lineColor", BootUIBuilder.WithAlpha(theme.accent, 0.85f)); // 경로 연결선 색
+            SetColor(connection, "tagColor", BootUIBuilder.WithAlpha(theme.surface, 0.92f)); // 배율 표지 배경색
+            SetColor(connection, "tagTextColor", theme.accent); // 배율 글자색
+            SetColor(connection, "comboTagColor", theme.accentSecondary); // 연속 강화 표지 강조
+            return input; // 화면 위 취소 표시를 연결할 입력 컴포넌트
+        } // 공통 보드 조립 끝
 
         // ---------------------------------------------------------------- 상단 바
 
@@ -340,7 +344,7 @@ namespace ProjectP.EditorTools
         // ---------------------------------------------------------------- 보드 주변
 
         /// <summary>행동력 탭: [행동력] ●●●●●● [4 / 6] [다음 턴 +N]. 칩 수에 맞춰 너비가 자동으로 늘어난다.</summary>
-        private static void BuildActionPointTab(UIFactory ui, Transform parent, PuzzleManager puzzle, float y)
+        internal static void BuildActionPointTab(UIFactory ui, Transform parent, PuzzleManager puzzle, float y) // 공통 행동력 HUD 조립
         {
             var theme = ui.Theme;
             var tab = UIFactory.Rect("ActionPoints", parent);
@@ -667,7 +671,7 @@ namespace ProjectP.EditorTools
         }
 
         /// <summary>취소 상태에서 화면 가장자리를 옅게 붉게 물들이는 막.</summary>
-        private static CancelOverlay BuildCancelOverlay(UIFactory ui, Transform parent)
+        internal static CancelOverlay BuildCancelOverlay(UIFactory ui, Transform parent) // 공통 드래그 취소 표시 조립
         {
             var theme = ui.Theme;
             var overlay = UIFactory.Rect("[CancelOverlay]", parent);

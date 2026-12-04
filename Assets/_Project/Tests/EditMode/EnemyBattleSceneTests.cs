@@ -4,6 +4,7 @@ using NUnit.Framework; // 데이터와 화면 검증
 using ProjectP.Core; // Boot를 거친 씬 이름 확인
 using ProjectP.Data; // 적 정의 조회
 using ProjectP.Gameplay.Battle; // 적 HUD 참조
+using ProjectP.Gameplay.Puzzle; // 개발 전투의 실제 보석 보드
 using TMPro; // 실제 HUD 문구 읽기
 using UnityEditor; // Unity 에셋 로드
 using UnityEditor.SceneManagement; // 개발 씬 열기
@@ -78,6 +79,58 @@ namespace ProjectP.Tests.EditMode // 적 에셋과 개발 씬 검증
             Assert.AreEqual("일반 공격", Label(cards[0], "ActionLabel")); // 새 배치에서 첫 행동으로 복구
             yield return new ExitPlayMode(); // 에디터 모드 복귀
         } // 플레이 검증 끝
+
+        [UnityTest] // 실제 전투 모드 보석 경로 통합 검증
+        public IEnumerator DevBattle_SelectsATargetAndRetargetsBeforeBoardRefillCompletes() // 대상 선택과 처리 순서 검증
+        { // 전투 턴 검증 시작
+            EditorSceneManager.OpenScene("Assets/_Project/Scenes/Dev/Dev_BattleTest.unity"); // 실제 개발 전투 씬 열기
+            yield return new EnterPlayMode(); // Boot와 개발 씬 초기화
+            var deadline = Time.realtimeSinceStartup + 15f; // 개발 씬 시작 대기 제한
+            while ((SceneManager.GetActiveScene().name != SceneNames.DevBattleTest || !GameServices.IsReady || GameObject.Find("BattleMode") == null) && Time.realtimeSinceStartup < deadline) yield return null; // 전투 씬 조립과 시작 버튼 대기
+            yield return null; // 초기 보드와 적 카드의 한 프레임 표시 보장
+            var cards = VisibleCards(); // 화면 왼쪽부터 적 카드
+            Assert.AreEqual(3, cards.Length); // 활성 전투 카드 수 확인
+            var puzzle = Object.FindFirstObjectByType<PuzzleManager>(); // 개발 씬의 실제 퍼즐 상태
+            Assert.IsNotNull(puzzle, "전투 씬의 BattlePuzzle 누락"); // 실제 퍼즐 컴포넌트 확인
+            while (puzzle.Board == null && Time.realtimeSinceStartup < deadline) yield return null; // 실제 보석 보드가 준비될 때까지 대기
+            Assert.IsNotNull(puzzle.Board, "전투 퍼즐 보드 미초기화"); // 기본 보드 준비 확인
+            var battleMode = GameObject.Find("BattleMode")?.GetComponent<Button>(); // 실제 전투 모드 전환 버튼
+            Assert.IsNotNull(battleMode, "전투 모드 전환 버튼 누락"); // 전투 시작 버튼 확인
+            Assert.IsFalse(puzzle.CanAct); // 단독 예고 중 퍼즐 입력 잠금
+            battleMode.onClick.Invoke(); // 실제 전투 턴 시작
+            Assert.IsTrue(puzzle.CanAct); // 첫 플레이어 턴 이후 보석 입력 가능
+            Assert.AreEqual(1, puzzle.TurnNumber); // 첫 보드 턴 확인
+            cards[1].GetComponent<Button>().onClick.Invoke(); // HP 400 마법형을 직접 현재 대상으로 선택
+            var accent = (Color)new Color32(242, 193, 78, 255); // 선택 테두리 색
+            Assert.AreEqual(accent, cards[1].transform.Find("Border").GetComponent<Image>().color); // 선택한 마법형 강조
+
+            var first = new BoardPosition(0, 0); // 첫 공격 보석 위치
+            var second = new BoardPosition(0, 1); // 다음 공격 보석 위치
+            puzzle.Stats = new CombatStats(2000, 40, 1040); // 첫 공격만 처치할 수 있는 재현 스탯
+            puzzle.Board[first] = GemType.Physical; // 선택 대상 처치에 사용할 물리 보석
+            puzzle.Board[second] = GemType.Magic; // 다음 생존 대상에 적용할 마법 보석
+            Assert.IsTrue(puzzle.BeginConnection(first)); // 실제 보드 경로 시작
+            Assert.AreEqual(ConnectionResult.Added, puzzle.ExtendConnection(second)); // 두 번째 보석 연결
+            puzzle.EndConnection(false); // 보드 안에서 실제 보석 경로 확정
+            Assert.IsTrue(puzzle.IsResolving); // 보석 제거와 낙하 연출 중
+            Assert.AreEqual("HP 0 / 400", Label(cards[1], "HpLabel")); // 고른 적이 즉시 쓰러짐
+            Assert.AreEqual("행동까지 2턴", Label(cards[0], "CountLabel")); // 보드 완료 전 생존 적 카운트 유지
+            var firstSelected = cards[0].transform.Find("Border").GetComponent<Image>().color == accent; // 왼쪽 생존 적 선택 여부
+            var lastSelected = cards[2].transform.Find("Border").GetComponent<Image>().color == accent; // 오른쪽 생존 적 선택 여부
+            Assert.AreNotEqual(firstSelected, lastSelected); // 살아 있는 적 정확히 한 마리 선택
+            var selected = firstSelected ? 0 : 2; // 자동 지정된 생존 적 순번
+            Assert.AreEqual(selected == 0 ? "HP 490 / 500" : "HP 440 / 450", Label(cards[selected], "HpLabel")); // 초과 피해 없이 후속 피해만 적용
+
+            deadline = Time.realtimeSinceStartup + 10f; // 보석 낙하·보충 대기 제한
+            while (puzzle.IsResolving && Time.realtimeSinceStartup < deadline) yield return null; // 실제 보충이 끝나는 프레임까지 대기
+            Assert.IsFalse(puzzle.IsResolving); // 실제 보드 보충 완료
+            Assert.AreEqual("행동까지 1턴", Label(cards[0], "CountLabel")); // 완료 이후 살아 있는 적의 카운트 한 번 차감
+            Assert.IsFalse(puzzle.CanAct); // 적 단계 중 플레이어 보드 입력 잠금
+            GameObject.Find("PreviewAdvance").GetComponent<Button>().onClick.Invoke(); // 적 단계 완료와 다음 플레이어 턴
+            Assert.AreEqual(2, puzzle.TurnNumber); // 새로운 플레이어 턴 확인
+            Assert.IsTrue(puzzle.CanAct); // 시작 순서 처리 후 보드 입력 재개
+            yield return new ExitPlayMode(); // 에디터 모드 복귀
+        } // 전투 턴 검증 끝
 
         private static EnemyHudView[] VisibleCards() => Object.FindObjectsByType<EnemyHudView>(FindObjectsSortMode.None).OrderBy(view => view.transform.GetSiblingIndex()).ToArray(); // 활성 카드의 화면 배치 순서
 

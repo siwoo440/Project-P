@@ -25,6 +25,7 @@ namespace ProjectP.Gameplay.Puzzle
 
         [Tooltip("턴을 쓰면 바로 다음 턴을 시작한다. 퍼즐 테스트용. 실제 게임에서는 TurnManager가 턴을 넘긴다.")]
         [SerializeField] private bool autoNextTurn = true;
+        [SerializeField] private bool externalTurnFlow; // 전투 측에서 보드 턴을 열지 정하는 설정
 
         private GameDatabase database;
         private BoardGenerator generator;
@@ -68,7 +69,7 @@ namespace ProjectP.Gameplay.Puzzle
             set
             {
                 autoNextTurn = value;
-                if (value && turn != null && turn.HasActed && !IsResolving) StartTurn();
+                if (value && !externalTurnFlow && turn != null && turn.HasActed && !IsResolving) StartTurn(); // 독립 퍼즐 화면의 자동 턴만 허용
                 else TurnStateChanged?.Invoke();
             }
         }
@@ -95,6 +96,7 @@ namespace ProjectP.Gameplay.Puzzle
         public event Action<int> TurnStarted;
 
         public event Action TurnPassed; // 턴 넘기기 알림
+        public event Action PlayerActionCompleted; // 경로 보충 완료 또는 턴 넘기기 완료 신호
 
         /// <summary>보드 밖에서 놓거나 최소 연결 수에 못 미치거나 우클릭·ESC로 취소한 경우의 턴 유지 알림.</summary>
         public event Action ConnectionCanceled;
@@ -144,8 +146,9 @@ namespace ProjectP.Gameplay.Puzzle
             path = new ConnectionPath(Board, config.MinConnection);
 
             boardView.Render(Board, database.GetGem);
+            if (externalTurnFlow) boardView.SetLocked(true); // 전투가 입력을 열기 전에는 보드 잠금
             BoardChanged?.Invoke(Board);
-            StartTurn();
+            if (!externalTurnFlow) StartTurn(); // 독립 퍼즐 테스트에서만 첫 턴 자동 시작
         }
 
         /// <summary>다음 턴을 시작한다. 행동력을 새로 계산하고 보드 조작을 연다.</summary>
@@ -297,14 +300,16 @@ namespace ProjectP.Gameplay.Puzzle
 
         private void FinishAction()
         {
-            if (autoNextTurn)
+            if (autoNextTurn && !externalTurnFlow) // 독립 퍼즐의 자동 턴 처리
             {
+                PlayerActionCompleted?.Invoke(); // 보드 처리가 끝난 현재 턴의 완료 알림
                 StartTurn();
                 return;
             }
 
             boardView.SetLocked(true);
             TurnStateChanged?.Invoke();
+            PlayerActionCompleted?.Invoke(); // 보드를 잠근 뒤 전투 관리자에 완료 알림
         }
     }
 }
