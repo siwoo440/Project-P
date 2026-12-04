@@ -34,6 +34,11 @@ namespace ProjectP.Gameplay.Battle // 전투 파티 영역
         public SkillData SkillAt(int slot) => skills[slot]; // 대표 스킬의 종류와 이름
         public int RemainingTurns(int slot) => cooldowns[slot]; // 화면에 쓰는 스킬별 쿨타임
 
+        internal void AdjustDebugCooldowns(int change) // 검증용 파티 쿨타임 조정
+        { // 파티 쿨타임 조정 시작
+            for (var i = 0; i < cooldowns.Length; i++) cooldowns[i] = Math.Max(0, cooldowns[i] + change); // 네 슬롯의 현재 쿨타임 변경
+        } // 파티 쿨타임 조정 끝
+
         public static decimal EnhancementMultiplier(int level) // 강화 레벨의 공통 효과 배율
         { // 강화 비율 계산 시작
             if (level < 1 || level > SkillData.MaxEnhanceLevel) throw new ArgumentOutOfRangeException(nameof(level)); // 레벨 범위 확인
@@ -86,7 +91,7 @@ namespace ProjectP.Gameplay.Battle // 전투 파티 영역
 
             usedThisTurn = true; // 다른 대표 스킬도 이번 턴에 잠금
             cooldowns[slot] = data.Cooldown; // 해당 스킬의 고유 쿨타임 시작
-            battle.FinishSkillEffects(); // 효과 확정과 마지막 적 처치 검사
+            battle.FinishImmediateEffects(); // 효과 확정과 마지막 적 처치 검사
             if (battle.HasWon && puzzle != null) puzzle.LockTurnInput(); // 승리 시 보석으로 턴을 진행하지 않음
             return true; // 스킬 사용 확정
         } // 스킬 사용 끝

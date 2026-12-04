@@ -70,6 +70,8 @@ namespace ProjectP.Gameplay.Battle // 전투 수치 영역
 
         public void ClearShield() => Shield = 0m; // 다음 플레이어 턴의 이전 보호막 제거
 
+        internal void AdjustDebugHealth(int change) => Hp = Math.Clamp(Hp + change, 0m, MaxHp); // 검증용 체력 조정과 최대 체력 제한
+
         public void Commit(bool finalizeShield = true) // 효과 묶음 적용 이후 수치 확정
         { // 체력·보호막 확정 시작
             if (IsAlive) Hp = Math.Max(1m, Math.Floor(Hp)); // 생존 체력 최소 1과 소수점 버림

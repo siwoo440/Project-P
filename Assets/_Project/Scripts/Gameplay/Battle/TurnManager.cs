@@ -70,7 +70,7 @@ namespace ProjectP.Gameplay.Battle // 전투 턴 진행 영역
             return true; // 정상 완료 신호
         } // 플레이어 행동 완료 끝
 
-        public void EndAfterSkill() // 스킬로 마지막 적을 쓰러뜨린 턴 종료
+        internal void EndDuringInput() // 즉시 효과로 끝난 전투의 입력 턴 종료
         { // 스킬 종료 처리 시작
             if (Phase == BattleTurnPhase.PlayerInput) Phase = BattleTurnPhase.Ended; // 보석과 적 단계를 생략한 즉시 종료
         } // 스킬 종료 처리 끝

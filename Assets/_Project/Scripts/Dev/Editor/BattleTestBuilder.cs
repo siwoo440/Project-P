@@ -54,6 +54,9 @@ namespace ProjectP.EditorTools // 전투 개발 씬 조립 영역
                 skills[i] = button; // 전투 컨트롤러 참조에 추가
             } // 스킬 조작 버튼 조립 끝
 
+            var debugPanel = ui.Card("BattleDebug", root.transform, new Vector2(370f, 332f), new Vector2(640f, -216f)); // 보드 오른쪽의 검증 조작 영역
+            var debugButtons = BuildDebugButtons(ui, debugPanel); // HP·쿨타임·승패를 조정할 버튼
+
             var footer = ui.Card("PreviewControls", root.transform, new Vector2(1660f, 124f), new Vector2(0f, -468f)); // 하단 예고와 전투 조작 영역
             var target = ui.Text("TargetStats", footer, "예고 대상", 24f, ui.Theme.textPrimary, FontStyles.Bold, TextAlignmentOptions.MidlineLeft); // 방어력과 저항력 안내
             UIFactory.Place(target.rectTransform, new Vector2(638f, 38f), new Vector2(-468f, 19f)); // 하단 왼쪽 대상 스탯
@@ -67,15 +70,41 @@ namespace ProjectP.EditorTools // 전투 개발 씬 조립 영역
 
             var panel = root.AddComponent<DevBattlePreview>(); // 개발 씬 미리보기 제어 연결
             UIFactory.Wire(panel, ("puzzle", puzzle), ("previewThree", three), ("previewFive", five), ("advance", advance), ("reset", reset), // 보드와 조작 버튼 연결
+                ("debugPanel", debugPanel.gameObject), // 검증 전투일 때만 보이는 조작 영역
                 ("battleMode", mode), ("battleModeLabel", mode.GetComponentInChildren<TMP_Text>()), // 전투 모드와 버튼 문구 연결
                 ("advanceLabel", advance.GetComponentInChildren<TMP_Text>()), ("waveLabel", count), ("targetStatsLabel", target)); // 갱신할 버튼과 상태 글자 참조
             UIFactory.WireArray(panel, "cards", cards); // 다섯 적 카드 연결
             UIFactory.WireArray(panel, "skillButtons", skills); // 네 스킬 버튼 연결
+            UIFactory.WireArray(panel, "debugButtons", debugButtons); // 검증 명령 버튼 연결
             UIFactory.Wire(input, ("cancelOverlay", PuzzleTestBuilder.BuildCancelOverlay(ui, root.transform))); // 드래그 취소 표시 연결
             UIFactory.SetLayerRecursively(root, LayerMask.NameToLayer("UI")); // 화면 전체 UI 레이어 적용
             UIFactory.SaveScene(scene); // 생성한 개발 전투 씬 저장
             Debug.Log("[BattleTestBuilder] Dev_BattleTest 화면 조립 완료"); // 배치 검증용 완료 출력
         } // 화면 조립 끝
+
+        private static Button[] BuildDebugButtons(UIFactory ui, RectTransform parent) // 개발 검증 항목의 실제 화면 버튼 조립
+        { // 검증 버튼 조립 시작
+            var labels = new[] // 전투 검증 명령 순서대로 사용할 버튼 문구
+            { // 검증 조작 문구 시작
+                "적 1명 추가", "턴 강제 진행", // 적 배치 수와 한 턴 진행
+                "메인 HP -100", "메인 HP +100", // 메인 캐릭터 체력
+                "대상 HP -100", "대상 HP +100", // 현재 공격 대상 체력
+                "적 카운트 -1", "적 카운트 +1", // 현재 적의 다음 행동 카운트
+                "쿨타임 -1", "쿨타임 +1", // 파티 스킬의 남은 쿨타임
+                "강제 패배", "강제 승리" // 실제 전투 승패 재현
+            }; // 검증 조작 문구 끝
+            var buttons = new Button[labels.Length]; // 씬에 저장할 검증 버튼 참조
+            for (var i = 0; i < buttons.Length; i++) // 조작 항목을 두 열로 배치
+            { // 단일 검증 버튼 조립 시작
+                var command = (BattleDebugCommand)i; // 이 버튼에 연결할 실제 검증 명령
+                var style = command == BattleDebugCommand.ForceDefeat ? ButtonStyle.Danger : ButtonStyle.Secondary; // 강제 패배 버튼 강조
+                var button = ui.Button($"Debug{command}", parent, labels[i], style, 21f); // 공통 버튼 외형 적용
+                UIFactory.Place(button.GetComponent<RectTransform>(), new Vector2(158f, 42f), new Vector2(i % 2 == 0 ? -87f : 87f, 129f - i / 2 * 52f)); // 조작 종류별 쌍 배치
+                buttons[i] = button; // 명령 순서대로 버튼 참조 저장
+            } // 단일 검증 버튼 조립 끝
+
+            return buttons; // 개발 전투 화면에 연결할 버튼 목록
+        } // 검증 버튼 조립 끝
 
         private static EnemyHudView BuildEnemyCard(UIFactory ui, Transform parent, int slot) // 적 한 명의 카드 조립
         { // 적 카드 조립 시작

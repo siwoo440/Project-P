@@ -3,6 +3,7 @@ using System.Linq; // 적 뷰와 행동 목록 검사
 using NUnit.Framework; // 데이터와 화면 검증
 using ProjectP.Core; // Boot를 거친 씬 이름 확인
 using ProjectP.Data; // 적 정의 조회
+using ProjectP.Dev; // 개발 전투 버튼 명령
 using ProjectP.Gameplay.Battle; // 적 HUD 참조
 using ProjectP.Gameplay.Puzzle; // 개발 전투의 실제 보석 보드
 using TMPro; // 실제 HUD 문구 읽기
@@ -188,12 +189,49 @@ namespace ProjectP.Tests.EditMode // 적 에셋과 개발 씬 검증
             Assert.AreEqual(entryHealth, health.text); // 방 진입 당시의 체력 복구
             Assert.AreEqual("HP 400 / 400", Label(cards[1], "HpLabel")); // 이전 시도에서 처치한 적 복구
             Assert.AreEqual(1, puzzle.TurnNumber); // 턴과 적 상태가 새 전투로 초기화
+            VerifyDebugControls(puzzle, health, entryHealth, skill); // 새 전투에서 실제 개발 검증 패널 확인
             yield return new ExitPlayMode(); // 에디터 모드 복귀
         } // 전투 턴 검증 끝
 
         private static EnemyHudView[] VisibleCards() => Object.FindObjectsByType<EnemyHudView>(FindObjectsSortMode.None).OrderBy(view => view.transform.GetSiblingIndex()).ToArray(); // 활성 카드의 화면 배치 순서
 
         private static BoardPosition[] LockedGems(Board board) => Enumerable.Range(0, board.CellCount).Select(board.FromIndex).Where(board.IsLocked).ToArray(); // 잠긴 실제 보석 위치 목록
+
+        private static void VerifyDebugControls(PuzzleManager puzzle, TMP_Text health, string entryHealth, Button skill) // 전투 관리자 경유 개발 기능 검증
+        { // 실제 디버그 패널 검사 시작
+            PressDebug(BattleDebugCommand.PlayerHpDown); // 플레이어 체력을 100 낮추는 버튼
+            Assert.AreNotEqual(entryHealth, health.text); // 메인 실제 체력 갱신
+            PressDebug(BattleDebugCommand.PlayerHpUp); // 낮춘 메인 체력을 다시 회복
+            Assert.AreEqual(entryHealth, health.text); // 플레이어 원래 체력 복구
+            var target = VisibleCards()[0]; // 현재 공격 대상인 왼쪽 적
+            PressDebug(BattleDebugCommand.TargetHpDown); // 공격 대상 체력 조정
+            Assert.AreEqual("HP 400 / 500", Label(target, "HpLabel")); // 선택한 적의 실제 체력 갱신
+            PressDebug(BattleDebugCommand.CountDown); // 현재 공격 대상의 행동 카운트 조정
+            Assert.AreEqual("행동까지 1턴", Label(target, "CountLabel")); // 임시 카운트 HUD 적용
+            PressDebug(BattleDebugCommand.CooldownUp); // 파티 스킬 쿨타임 강제 적용
+            Assert.IsFalse(skill.interactable); // 쿨타임이 있는 스킬 사용 금지
+            PressDebug(BattleDebugCommand.CooldownDown); // 해당 준비 시간을 차감
+            Assert.IsTrue(skill.interactable); // 쿨타임이 0인 스킬 사용 가능
+            PressDebug(BattleDebugCommand.ForceTurn); // 플레이어와 적 단계를 모두 진행
+            Assert.AreEqual(2, puzzle.TurnNumber); // 실제 BattleManager로 다음 턴 진입
+            Assert.AreNotEqual(entryHealth, health.text); // 준비된 적의 실제 공격 실행
+            PressDebug(BattleDebugCommand.AddEnemy); // 검증 배치에 적 한 마리 추가
+            Assert.AreEqual(4, VisibleCards().Length); // 다섯 자리 한도 내 실제 새 적 배치
+            PressDebug(BattleDebugCommand.ForceDefeat); // 강제 패배 처리
+            Assert.That(GameObject.Find("WaveCount").GetComponent<TMP_Text>().text, Does.Contain("패배")); // 공통 패배 화면 반영
+            Assert.IsFalse(puzzle.CanAct); // 강제 패배도 보석 입력 잠금
+            GameObject.Find("PreviewReset").GetComponent<Button>().onClick.Invoke(); // 패배 후 실제 재도전
+            PressDebug(BattleDebugCommand.ForceVictory); // 재도전 중 강제 승리 처리
+            Assert.That(GameObject.Find("WaveCount").GetComponent<TMP_Text>().text, Does.Contain("승리")); // 공통 승리 화면 반영
+            Assert.IsFalse(puzzle.CanAct); // 강제 승리도 보석 입력 잠금
+        } // 실제 디버그 패널 검사 끝
+
+        private static void PressDebug(BattleDebugCommand command) // 이름으로 실제 개발 버튼을 찾아 실행
+        { // 디버그 버튼 클릭 시작
+            var button = GameObject.Find($"Debug{command}").GetComponent<Button>(); // 씬에 만들어진 디버그 버튼
+            Assert.IsTrue(button.interactable); // 활성 상태의 버튼인지 확인
+            button.onClick.Invoke(); // 실제 배선된 입력을 호출
+        } // 디버그 버튼 클릭 끝
 
         private static string Label(EnemyHudView card, string name) => card.transform.Find(name).GetComponent<TMP_Text>().text; // 실제 카드의 글자 읽기
     } // 통합 검증 끝

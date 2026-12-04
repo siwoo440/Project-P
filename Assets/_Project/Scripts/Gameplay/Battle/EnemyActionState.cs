@@ -25,6 +25,8 @@ namespace ProjectP.Gameplay.Battle // 전투 행동 상태 영역
 
         public void Tick() => RemainingTurns = Math.Max(0, RemainingTurns - 1); // 행동 카운트 한 칸 감소
 
+        internal void AdjustDebugCountdown(int change) => RemainingTurns = Math.Max(0, RemainingTurns + change); // 검증용 남은 행동 카운트 보정
+
         public bool TryCompleteAction() // 행동 완료 시 패턴과 카운트 갱신
         { // 완료 처리 시작
             if (!IsReady) return false; // 행동 가능 전의 잘못된 완료 거부

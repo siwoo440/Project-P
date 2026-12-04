@@ -104,6 +104,13 @@ namespace ProjectP.Gameplay.Battle // 전투 실행 데이터 영역
 
         public void ApplyEnemyStatus(int index, BattleStatusKind kind, decimal amount, int duration) => enemyVitals[index].ApplyStatus(kind, amount, duration); // 지정한 적에게 지속 효과 적용
 
+        internal void AdjustDebugEnemyHealth(int index, int change) // 검증용 적 체력과 공격 대상 동기화
+        { // 적 체력 조정 시작
+            if (!IsEnemyAlive(index)) return; // 이미 사망한 적은 기존 전투에서 유지
+            enemyVitals[index].AdjustDebugHealth(change); // 보드나 피해 감산을 거치지 않는 수치 조정
+            UpdateTargetAfterDamage(index); // 적 체력 0이면 실제 대상에서 제거
+        } // 적 체력 조정 끝
+
         public void ApplyGemEffects(EffectSummary summary) // 경로의 효과를 앞 보석부터 순차 적용
         { // 경로 효과 적용 시작
             if (Turns.Phase != BattleTurnPhase.ResolvingPlayer) return; // 확정된 경로에서만 효과 적용
@@ -147,11 +154,11 @@ namespace ProjectP.Gameplay.Battle // 전투 실행 데이터 영역
             return true; // 전체 피해 적용
         } // 스킬 공격 끝
 
-        internal void FinishSkillEffects() // 대표 스킬 효과를 즉시 확정
+        internal void FinishImmediateEffects() // 보석 확정을 기다리지 않는 효과의 상태 확정
         { // 스킬 효과 완료 시작
             var canContinue = CanContinue; // 보석 입력이 뒤따르는지 확인
             CommitVitals(finalizeShield: !canContinue); // 계속되는 턴의 보호막은 같은 턴 추가 획득에 대비해 보존
-            if (!canContinue) Turns.EndAfterSkill(); // 마지막 적 처치 후 즉시 승리
+            if (!canContinue) Turns.EndDuringInput(); // 플레이어 입력 단계 중 즉시 승패 확정
         } // 스킬 효과 완료 끝
 
         public bool FinishPlayerAction() // 보석 낙하·보충 완료 또는 턴 넘기기 처리
