@@ -106,7 +106,7 @@ namespace ProjectP.EditorTools // 전투 개발 씬 조립 영역
             return buttons; // 개발 전투 화면에 연결할 버튼 목록
         } // 검증 버튼 조립 끝
 
-        private static EnemyHudView BuildEnemyCard(UIFactory ui, Transform parent, int slot) // 적 한 명의 카드 조립
+        internal static EnemyHudView BuildEnemyCard(UIFactory ui, Transform parent, int slot) // 개발 전투와 Gameplay의 공통 적 카드 조립
         { // 적 카드 조립 시작
             var card = ui.Card($"EnemySlot{slot + 1}", parent, new Vector2(312f, 488f), Vector2.zero); // 최대 다섯 개가 들어가는 카드
             ui.Glow(card, BootUIBuilder.WithAlpha(ui.Theme.accentSecondary, 0.16f), new Vector2(252f, 158f), new Vector2(0f, 134f)); // 초상의 외곽을 보여주는 약한 빛

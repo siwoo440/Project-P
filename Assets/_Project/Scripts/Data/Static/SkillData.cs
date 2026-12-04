@@ -70,5 +70,16 @@ namespace ProjectP.Data // 대표 스킬 데이터 영역
         public int GemCount => gemCount; // 적용할 보석 개수 읽기
         public GemType SourceGem => sourceGem; // 변환 대상 보석 읽기
         public GemType ResultGem => resultGem; // 결과 보석 종류 읽기
+
+        public string EffectPreviewName => effectKind switch // 현지화 연결 전 공통 스킬 효과 안내
+        { // 대표 효과 안내 시작
+            SkillEffectKind.Damage => damageType == SkillDamageType.Physical ? "물리 공격" : "마법 공격", // 공격 유형 안내
+            SkillEffectKind.Heal => "회복", // 메인 체력 회복
+            SkillEffectKind.Shield => "보호막", // 메인 보호막
+            SkillEffectKind.GrantActionPoints => "행동력 증가", // 다음 턴 행동력
+            SkillEffectKind.CreateGems => "보석 생성", // 지정 일반 보석 생성
+            SkillEffectKind.ConvertGems or SkillEffectKind.RandomizeGems => "보석 변환", // 일반 보석 변환
+            _ => "상태 효과" // 방어력·저항력 등 상태 효과
+        }; // 대표 효과 안내 끝
     } // 스킬 정의 끝
 } // 데이터 영역 끝

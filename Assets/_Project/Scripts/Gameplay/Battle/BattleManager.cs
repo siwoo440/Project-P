@@ -10,14 +10,16 @@ namespace ProjectP.Gameplay.Battle // 퍼즐과 전투 상태를 연결하는 �
         private const int BoardSeedCount = 1_000_000; // 새 보드에 사용하는 난수 범위
         private readonly PuzzleManager puzzle; // 실제 퍼즐 입력과 보석 처리
         private readonly GameDatabase database; // 파티 대표 스킬 원본
+        private readonly bool autoEnemyPhase; // 낙하 이후 적 단계의 자동 진행 여부
         private BattleEnemySeed[] pendingEnemies; // 보드 준비 후 생성할 적 배치
         private decimal? entryHp; // 전투 진입 당시 메인 체력
         private int pendingSeed; // 새 전투에서 생성할 보드 시드
 
-        public BattleManager(PuzzleManager puzzle, GameDatabase database) // 퍼즐 이벤트를 공통 전투에 연결
+        public BattleManager(PuzzleManager puzzle, GameDatabase database, bool autoEnemyPhase = false) // 퍼즐 이벤트를 공통 전투에 연결
         { // 전투 입력 구독 시작
             this.puzzle = puzzle; // 실제 전투 보드 참조
             this.database = database; // 대표 스킬의 게임 데이터
+            this.autoEnemyPhase = autoEnemyPhase; // Gameplay와 개발 씬에 맞는 적 단계 진행
             puzzle.BoardChanged += OnBoardChanged; // 전투 진입용 새 보드 생성 알림
             puzzle.ConnectionConfirmed += OnConnectionConfirmed; // 보석 경로 확정으로 버튼 잠금
             puzzle.ConnectionChanged += OnConnectionChanged; // 드래그 중 대표 스킬 잠금
@@ -150,7 +152,10 @@ namespace ProjectP.Gameplay.Battle // 퍼즐과 전투 상태를 연결하는 �
 
         private void FinishPlayerAction() // 낙하·보충과 턴 넘기기가 끝난 시점
         { // 플레이어 행동 종료 처리
-            if (Encounter != null && Encounter.FinishPlayerAction()) NotifyChanged(); // 살아 있는 적 카운트와 다음 단계 갱신
+            var active = Encounter; // 행동을 완료할 현재 전투 상태
+            if (active == null || !active.FinishPlayerAction()) return; // 중복 또는 이미 종료한 행동 제외
+            NotifyChanged(); // 살아 있는 적 카운트와 다음 단계 갱신
+            if (autoEnemyPhase && Encounter == active && active.Turns.Phase == BattleTurnPhase.Enemy) TryAdvance(); // 현재 전투가 계속된다면 적 행동 자동 실행
         } // 플레이어 행동 종료 처리 끝
 
         private void NotifyChanged() => Changed?.Invoke(); // 전투 상태를 표시하는 화면에 현재 값 알림

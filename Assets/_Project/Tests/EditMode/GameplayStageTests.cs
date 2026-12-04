@@ -55,6 +55,7 @@ namespace ProjectP.Tests.EditMode // 스테이지 화면 검증 영역
             var session = SampleSession(); // MainHub에서 넘길 때와 같은 진입 데이터
             session.stageId = "STAGE_PROTO_01"; // 에셋에 정의된 방 풀이 있는 실제 검증 스테이지
             session.runSeed = 17; // 재현 가능한 검증용 맵 배치
+            session.party = TestParty(GameServices.Data.Database); // 실제 대표 스킬과 패시브가 있는 유효 편성
             GameServices.Game.SetPendingSession(session); // 씬 간 전달 슬롯에 1회 등록
             Assert.IsTrue(GameServices.Scenes.Load(SceneNames.Gameplay)); // 실제 Gameplay 씬 전환
             deadline = Time.realtimeSinceStartup + 20f; // Gameplay가 열릴 때까지 대기 제한
@@ -70,25 +71,81 @@ namespace ProjectP.Tests.EditMode // 스테이지 화면 검증 영역
             Assert.IsFalse(puzzle.CanAct); // 이동 중에는 보석 조작 잠금
             var health = GameObject.Find("GameplayHealth").GetComponent<TMP_Text>(); // 공통 캐릭터 체력 요소
             var skills = GameObject.Find("GameplaySkills"); // 정식 공통 스킬 슬롯 영역
-            var board = puzzle.Board; // 상태 전환 전 보드 인스턴스
+            var boardView = GameObject.Find("Board"); // 상태 전환 전 보드 HUD 인스턴스
             Assert.AreEqual(4, skills.GetComponentsInChildren<Button>().Length); // 공통 화면에 네 대표 스킬 자리
             var sceneHandle = SceneManager.GetActiveScene().handle; // 씬 재로드 감지 기준
             Assert.That(session.map.rooms.Count, Is.InRange(6, 8)); // 정식 씬에서 생성한 전체 방의 수
             MoveThroughHudToBattle(hud.Stage); // 실제 표시된 연결 방향을 클릭해 전투 진입
             Assert.IsTrue(GameObject.Find("GameplayBattle") != null); // 실제 전투 상황 패널 표시
-            Assert.IsTrue(hud.Stage.TryFinishBattle(BattleOutcome.Defeat, 0)); // 실제 패배 화면 활성
+            Assert.IsTrue(puzzle.CanAct); // 전투에서 실제 보석 입력 가능
+            Assert.AreEqual(hud.Stage.Rooms.Current.enemyIds.Count, Object.FindObjectsByType<EnemyHudView>(FindObjectsSortMode.None).Length); // 방 데이터의 적 실제 배치
+            var enemySlot = GameObject.Find($"EnemySlot{hud.Stage.Rooms.Current.enemyIds.Count}"); // 현재 방의 마지막 적 카드
+            var enemyButton = enemySlot.GetComponent<Button>(); // 실제 공격 대상 클릭 영역
+            var enemyHp = enemySlot.transform.Find("HpLabel").GetComponent<TMP_Text>(); // 공격 대상의 실제 체력 표시
+            var openingEnemyHp = enemyHp.text; // 대표 스킬 사용 전 체력
+            enemyButton.onClick.Invoke(); // 카드 클릭으로 공격 대상 지정
+            var mainSkill = GameObject.Find("GameplaySkill1").GetComponent<Button>(); // 공통 HUD의 메인 대표 스킬
+            Assert.IsTrue(mainSkill.interactable); // 방 전투에서 첫 스킬 사용 가능
+            mainSkill.onClick.Invoke(); // 선택한 대상에게 대표 스킬 사용
+            Assert.AreNotEqual(openingEnemyHp, enemyHp.text); // 공통 HUD의 실제 공격 피해
+            Assert.IsFalse(GameObject.Find("GameplaySkill2").GetComponent<Button>().interactable); // 같은 턴의 파티 스킬 잠금
+            WaitThroughEnemyTurns(hud.Stage); // 실제 적 공격만으로 메인 체력 소진
+            Assert.AreEqual(GameplayStateType.Defeat, hud.Stage.State); // 전투 결과 자동 반영
+            Assert.That(health.text, Does.Contain("HP 0 /")); // 패배 상태의 메인 체력 표시
+            Assert.AreEqual(87, session.mainCurrentHp); // 실제 진입 체력은 세션에 보존
+            var failedSeed = puzzle.Seed; // 패배한 시도의 실제 보드 시드
             GameObject.Find("GameplayRetry").GetComponent<Button>().onClick.Invoke(); // 재도전 버튼으로 같은 방 전투
             Assert.AreEqual(GameplayStateType.Battle, hud.Stage.State); // 상태 전환으로 재진입
-            Assert.IsTrue(hud.Stage.TryFinishBattle(BattleOutcome.Victory, 51)); // 실제 보상 패널 활성
-            Assert.That(health.text, Does.Contain("51")); // 승리 후 세션 체력이 공통 HUD에 반영
+            Assert.AreNotEqual(failedSeed, puzzle.Seed); // 재도전 때 같은 방의 새 보드
+            Assert.That(health.text, Does.Contain("HP 87 /")); // 재도전 시 방 진입 체력 복구
+            FinishWithRealGemPath(puzzle); // 결정적인 보석 세 개로 실제 전투 완료 재현
+            Assert.AreEqual(GameplayStateType.Battle, hud.Stage.State); // 낙하·보충까지 보상 진입 대기
+            deadline = Time.realtimeSinceStartup + 10f; // 실제 보드 처리 대기 제한
+            while (puzzle.IsResolving && Time.realtimeSinceStartup < deadline) yield return null; // 낙하와 리필을 마치는 프레임
+            Assert.AreEqual(GameplayStateType.Reward, hud.Stage.State); // 게임 규칙으로 승리한 뒤 자동 보상 전환
+            Assert.That(session.mainCurrentHp, Is.GreaterThan(87)); // 마지막 적 처치 이후의 회복 보석도 적용
+            Assert.That(health.text, Does.Contain($"HP {session.mainCurrentHp} /")); // 세션의 최종 체력 표시
             GameObject.Find("GameplayRewardContinue").GetComponent<Button>().onClick.Invoke(); // 다음 이동으로 이어지는 버튼
             Assert.IsTrue(GameObject.Find("GameplayExploration") != null); // 처음 사용한 이동 상황 패널
             Assert.AreEqual(RoomType.Empty, hud.Stage.Rooms.Current.VisibleType); // 클리어한 실제 방이 빈 상태
-            Assert.AreSame(board, puzzle.Board); // 장면 상태에서 공통 보드 유지
+            Assert.AreSame(boardView, GameObject.Find("Board")); // 새 보드 상태에도 화면 위치와 부품 유지
             Assert.AreSame(skills, GameObject.Find("GameplaySkills")); // 상태 전환 시 스킬 위치 유지
             Assert.AreEqual(sceneHandle, SceneManager.GetActiveScene().handle); // 씬 전환 없이 동일 인스턴스 유지
             yield return new ExitPlayMode(); // 실제 씬 검증 종료
         } // Gameplay 씬 검사 끝
+
+        private static PartySnapshot TestParty(GameDatabase database) // 정식 에셋으로 테스트할 유효 파티 생성
+        { // 대표 편성 검사 시작
+            var save = new SaveData(); // 테스트용 독립 저장 데이터
+            CharacterRoster.AddStartingCharacters(save, database.Characters); // 실제 시작 보유 캐릭터 등록
+            Assert.IsTrue(PartyFormation.TryCreateSnapshot(database, save, "CH001", new[] { "CH005", "CH009", "CH013" }, out var party, out _)); // 실제 스테이지가 사용하는 파티 검증
+            return party; // 테스트 씬에 넘길 사본
+        } // 대표 편성 검사 끝
+
+        private static void WaitThroughEnemyTurns(StageManager stage) // 실제 턴 넘기기 버튼으로 패배까지 진행
+        { // 적 공격을 받는 턴 진행 시작
+            var pass = GameObject.Find("GameplayBattlePass").GetComponent<Button>(); // 실제 전투의 턴 넘기기 버튼
+            for (var i = 0; i < 12 && stage.State == GameplayStateType.Battle; i++) // 첫 방의 공격으로 패배를 재현할 만큼 진행
+            { // 적이 준비될 다음 행동 요청 시작
+                Assert.IsTrue(pass.interactable); // 적 단계가 자동 처리되어 다시 넘길 수 있는 상태
+                pass.onClick.Invoke(); // 플레이어 턴 종료 후 실제 적 행동
+            } // 적이 준비될 다음 행동 요청 끝
+        } // 적 공격을 받는 턴 진행 끝
+
+        private static void FinishWithRealGemPath(PuzzleManager puzzle) // 실제 보석 경로로 승리와 뒤에 남은 회복 테스트
+        { // 결정적인 보석 효과 준비 시작
+            var first = new BoardPosition(0, 0); // 첫 번째 적을 쓰러뜨릴 보석
+            var second = new BoardPosition(0, 1); // 생존한 두 번째 적에게 적용할 보석
+            var third = new BoardPosition(0, 2); // 전투 승리 직전 메인 체력 회복
+            puzzle.Stats = new CombatStats(4000, 4000, puzzle.Stats.MaxHealth); // 실제 보석 판정에서 적 최대 체력보다 충분한 검증 스탯
+            puzzle.Board[first] = GemType.Physical; // 경로의 첫 물리 공격
+            puzzle.Board[second] = GemType.Magic; // 선택된 생존 대상 후속 공격
+            puzzle.Board[third] = GemType.Heal; // 공격 대상이 없어도 적용할 회복
+            Assert.IsTrue(puzzle.BeginConnection(first)); // 실제 보드에서 경로 입력 시작
+            Assert.AreEqual(ConnectionResult.Added, puzzle.ExtendConnection(second)); // 두 번째 공격 연결
+            Assert.AreEqual(ConnectionResult.Added, puzzle.ExtendConnection(third)); // 남은 회복 연결
+            puzzle.EndConnection(false); // 보드 안에 경로를 확정하고 낙하 시작
+        } // 결정적인 보석 효과 준비 끝
 
         private static void MoveThroughHudToBattle(StageManager stage) // 입구부터 최초 전투 방향을 실제 버튼으로 선택
         { // 실제 전투 경로 찾기 시작

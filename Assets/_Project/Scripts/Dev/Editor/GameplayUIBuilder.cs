@@ -1,4 +1,5 @@
 using ProjectP.Data; // 공통 보드 크기와 편성 슬롯 수
+using ProjectP.Gameplay.Battle; // 실제 적 카드와 배치 한도
 using ProjectP.Gameplay.Puzzle; // 상시 표시할 실제 퍼즐 보드
 using ProjectP.Gameplay.Room; // 한 방의 최대 이동 방향
 using ProjectP.Gameplay.Stage; // 상태별 공통 HUD 제어
@@ -34,6 +35,9 @@ namespace ProjectP.EditorTools // 정식 Gameplay 씬 조립 영역
 
             var header = ui.Card("GameplayHeader", root.transform, new Vector2(1730f, 104f), new Vector2(0f, 449f)); // 공통 상단 영역
             var objective = ui.Text("GameplayObjective", header, "스테이지 선택", 31f, ui.Theme.textPrimary, FontStyles.Bold, TextAlignmentOptions.MidlineLeft); // 좌상단 현재 스테이지·방 정보
+            objective.enableAutoSizing = true; // 방 유형과 턴 번호가 늘어날 때 글자 크기 조절
+            objective.fontSizeMin = 19f; // 진행 정보의 가독성 하한
+            objective.fontSizeMax = 31f; // 기존 좌상단 문구 크기 유지
             UIFactory.Place(objective.rectTransform, new Vector2(510f, 58f), new Vector2(-554f, 0f)); // 고정 위치의 진행 정보
             PuzzleTestBuilder.BuildFeverGauge(ui, header, puzzle); // 상단 중앙에 실제 피버 표시
             var options = AddButton(ui, header, "GameplaySettings", "설정", new Vector2(739f, 0f), 151f); // 상단 오른쪽 공통 설정
@@ -44,7 +48,7 @@ namespace ProjectP.EditorTools // 정식 Gameplay 씬 조립 영역
             var profile = ui.Card("GameplayMain", root.transform, new Vector2(350f, 125f), new Vector2(-655f, -319f)); // 좌하단 메인 상태 영역
             var health = ui.Text("GameplayHealth", profile, "메인 캐릭터", 25f, ui.Theme.textPrimary, FontStyles.Bold); // 실제 체력 수치 글자
             UIFactory.Place(health.rectTransform, new Vector2(322f, 74f), Vector2.zero); // 공통 체력 표시 위치
-            var skillLabels = BuildSkillSlots(ui, root.transform); // 보드 오른쪽의 대표 스킬 네 슬롯
+            var skills = BuildSkillSlots(ui, root.transform); // 보드 오른쪽의 네 대표 스킬 조작
 
             var exploration = StatePanel(ui, root.transform, "GameplayExploration", "이동", "연결된 방으로 이동합니다."); // 같은 씬의 이동 상황 영역
             var rooms = new Button[StageMapGenerator.MaxConnections]; // 실제로 연결할 수 있는 세 이동 방향
@@ -52,7 +56,11 @@ namespace ProjectP.EditorTools // 정식 Gameplay 씬 조립 영역
             { // 연결 방 버튼 배치 시작
                 rooms[i] = AddButton(ui, exploration, $"GameplayMove{i + 1}", "", new Vector2(-310f + i * 310f, -72f), 270f); // 방향과 방 유형을 표시할 고정 위치
             } // 연결 방 버튼 배치 끝
-            var battle = StatePanel(ui, root.transform, "GameplayBattle", "전투", "현재 방의 전투를 진행합니다."); // 적 카드가 들어갈 공통 상황 영역
+            var battle = ui.Card("GameplayBattle", root.transform, new Vector2(1310f, 314f), new Vector2(0f, 214f)); // 적 배치를 표시할 실제 전투 상황 영역
+            var enemyCards = BuildEnemyStrip(ui, battle); // 실제 적 정보와 대상 선택 카드
+            var battlePass = AddButton(ui, battle, "GameplayBattlePass", "턴 넘기기", new Vector2(541f, -112f), 180f); // 보석 없이 현재 턴 소비
+            var battleError = ui.Text("GameplayBattleError", battle, "", 23f, ui.Theme.danger); // 전투 데이터 준비 실패 메시지
+            UIFactory.Place(battleError.rectTransform, new Vector2(980f, 48f), Vector2.zero); // 전투 상황 영역 가운데 오류 안내
             var reward = StatePanel(ui, root.transform, "GameplayReward", "전투 승리", "보상을 확인합니다."); // 보상 확인 패널
             var defeat = StatePanel(ui, root.transform, "GameplayDefeat", "전투 패배", "현재 방의 전투에 다시 도전합니다."); // 같은 방 재도전 패널
             var cleared = StatePanel(ui, root.transform, "GameplayCleared", "스테이지 클리어", "허브로 돌아갑니다."); // 클리어 후 복귀 패널
@@ -68,9 +76,11 @@ namespace ProjectP.EditorTools // 정식 Gameplay 씬 조립 영역
             var optionsPanel = TitleUIBuilder.BuildSettingsPanel(ui, root.transform); // 기존 설정 창을 조립해 재사용
             var controller = root.AddComponent<GameplayUIController>(); // 세션 수신과 패널 전환 연결
             UIFactory.Wire(controller, ("objective", objective), ("health", health), ("noSessionPanel", missing.gameObject), // 공통 진행 정보와 초기 안내 연결
+                ("puzzle", puzzle), ("battlePass", battlePass), ("battleError", battleError), // 실제 전투 입력과 데이터 상태 연결
                 ("continueReward", rewardContinue), ("retry", retry), ("clearedReturn", clearedReturn), ("missingReturn", missingReturn), // 상태 패널 조작 연결
                 ("settingsButton", options), ("settings", optionsPanel)); // 기존 설정 패널 연결
-            UIFactory.WireArray(controller, "skills", skillLabels); // 공통 스킬 슬롯 표시 연결
+            UIFactory.WireArray(controller, "skills", skills); // 실제 공통 스킬 사용 연결
+            UIFactory.WireArray(controller, "enemies", enemyCards); // 적 행동과 대상 선택 표시 연결
             UIFactory.WireArray(controller, "roomButtons", rooms); // 이동 방향 버튼을 현재 방 연결과 연동
             UIFactory.WireArray(controller, "statePanels", statePanels); // Scene을 유지한 상태 패널 전환
             UIFactory.SetLayerRecursively(root, LayerMask.NameToLayer("UI")); // 공통 캔버스에 UI 레이어 적용
@@ -78,18 +88,33 @@ namespace ProjectP.EditorTools // 정식 Gameplay 씬 조립 영역
             Debug.Log("[GameplayUIBuilder] 03_Gameplay 화면 조립 완료"); // 배치 검증용 결과 표시
         } // Gameplay 씬 저장 끝
 
-        private static TMP_Text[] BuildSkillSlots(UIFactory ui, Transform parent) // 네 대표 스킬의 공통 위치 조립
+        private static Button[] BuildSkillSlots(UIFactory ui, Transform parent) // 네 대표 스킬의 공통 위치 조립
         { // 스킬 HUD 조립 시작
             var skills = ui.Card("GameplaySkills", parent, new Vector2(350f, 303f), new Vector2(655f, -252f)); // 보드 오른쪽의 고정 스킬 영역
-            var labels = new TMP_Text[1 + PartyFormation.PassiveSlotCount]; // 메인 스킬 1개와 패시브 스킬 3개
-            for (var i = 0; i < labels.Length; i++) // 네 스킬 슬롯을 같은 위치에 유지
+            var buttons = new Button[1 + PartyFormation.PassiveSlotCount]; // 메인 스킬 1개와 패시브 스킬 3개
+            for (var i = 0; i < buttons.Length; i++) // 네 스킬 슬롯을 같은 위치에 유지
             { // 스킬 슬롯 배치 시작
                 var button = AddButton(ui, skills, $"GameplaySkill{i + 1}", "", new Vector2(0f, 99f - 66f * i), 298f); // 전투 연결에 사용할 스킬 버튼
                 button.interactable = false; // 전투 진입 전과 이동 중엔 버튼 잠금
-                labels[i] = button.GetComponentInChildren<TMP_Text>(); // 세션의 스킬 슬롯 이름 표시
+                buttons[i] = button; // 실제 대표 스킬을 실행할 공통 버튼 참조
             } // 스킬 슬롯 배치 끝
-            return labels; // 공통 화면에서 사용할 표현 부품
+            return buttons; // 공통 화면에서 사용할 대표 스킬 조작
         } // 스킬 HUD 조립 끝
+
+        private static EnemyHudView[] BuildEnemyStrip(UIFactory ui, RectTransform panel) // 개발 전투와 동일한 적 카드의 중앙 배치
+        { // 적 배치 영역 시작
+            var strip = UIFactory.Rect("GameplayEnemyStrip", panel); // 실제 적 카드를 담을 가로 영역
+            UIFactory.Place(strip, new Vector2(1710f, 488f), new Vector2(0f, 9f)); // 보드 위의 전투 상황 위치
+            strip.localScale = Vector3.one * 0.52f; // 최대 다섯 적과 턴 버튼이 화면에 맞도록 조절
+            UIFactory.Row(strip, 24f); // 표시된 적 카드만 가운데 정렬
+            var cards = new EnemyHudView[BattleEncounter.MaxEnemyCount]; // 정식 전투의 적 최대 수
+            for (var i = 0; i < cards.Length; i++) // 지원하는 모든 적 카드 자리 조립
+            { // 개별 적 카드 연결 시작
+                cards[i] = BattleTestBuilder.BuildEnemyCard(ui, strip, i); // 동일한 체력·행동 예고·대상 선택 카드
+                cards[i].gameObject.SetActive(false); // 실제 적 배치 전 기본 카드는 숨김
+            } // 개별 적 카드 연결 끝
+            return cards; // 실제 방의 적 배치에 연결할 참조
+        } // 적 배치 영역 끝
 
         private static RectTransform StatePanel(UIFactory ui, Transform parent, string name, string title, string body) // 같은 상황 영역을 쓰는 상태 화면
         { // 공통 상태 패널 조립 시작

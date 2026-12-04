@@ -240,17 +240,7 @@ namespace ProjectP.Dev // 개발용 화면 영역
                 var remaining = party.RemainingTurns(i); // 현재 스킬의 대기 시간
                 skillButtons[i].interactable = party.CanUse(i, battle, puzzle.Connection.Count > 0); // 플레이어 입력 중 스킬 사용 가능 여부
                 var character = i == 0 ? formation.main.characterId : formation.passives[i - 1].characterId; // 효과를 쓰는 편성 캐릭터
-                var name = skill.EffectKind switch // 개발 씬의 대표 스킬 설명
-                { // 스킬 설명 선택 시작
-                    SkillEffectKind.Damage => skill.DamageType == SkillDamageType.Physical ? "물리 공격" : "마법 공격", // 타입별 공격
-                    SkillEffectKind.Heal => "회복", // 메인 체력 회복
-                    SkillEffectKind.Shield => "보호막", // 메인 보호막
-                    SkillEffectKind.GrantActionPoints => "행동력 증가", // 다음 턴 행동력
-                    SkillEffectKind.CreateGems => "보석 생성", // 지정 일반 보석 생성
-                    SkillEffectKind.ConvertGems or SkillEffectKind.RandomizeGems => "보석 변환", // 일반 보석 변환
-                    _ => "상태 효과" // 방어력·저항력 등 상태 효과
-                }; // 스킬 설명 선택 끝
-                skillLabels[i].text = $"{character} · {name}" + (remaining > 0 ? $" · {remaining}턴" : ""); // 사용 캐릭터와 쿨타임 표시
+                skillLabels[i].text = $"{character} · {skill.EffectPreviewName}" + (remaining > 0 ? $" · {remaining}턴" : ""); // 공통 스킬 효과와 쿨타임 표시
             } // 대표 스킬 버튼 표시 끝
         } // 대표 스킬 표시 끝
 
