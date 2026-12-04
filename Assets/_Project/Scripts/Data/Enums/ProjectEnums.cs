@@ -21,7 +21,8 @@ namespace ProjectP.Data
         Recovery,
         Event,
         Reward,
-        Story
+        Story, // 스토리 방
+        Empty // 입구 또는 적이 없는 빈 방
     }
 
     /// <summary>
@@ -37,7 +38,9 @@ namespace ProjectP.Data
         Reward,
         Recovery,   // 확장 예정
         Story,      // 확장 예정
-        Boss        // 확장 예정
+        Boss,       // 확장 예정
+        Defeat,     // 현재 전투 패배·재도전
+        Cleared     // 스테이지 완료
     }
 
     /// <summary>파티 내 역할. 기획서 7.2. 전투 중 교체하지 않는다.</summary>

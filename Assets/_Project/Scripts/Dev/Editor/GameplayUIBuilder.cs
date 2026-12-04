@@ -1,5 +1,6 @@
 using ProjectP.Data; // 공통 보드 크기와 편성 슬롯 수
 using ProjectP.Gameplay.Puzzle; // 상시 표시할 실제 퍼즐 보드
+using ProjectP.Gameplay.Room; // 한 방의 최대 이동 방향
 using ProjectP.Gameplay.Stage; // 상태별 공통 HUD 제어
 using TMPro; // 공통 화면 문구와 대표 스킬 이름
 using UnityEditor; // 씬 조립 버튼과 직렬화 연결
@@ -46,6 +47,11 @@ namespace ProjectP.EditorTools // 정식 Gameplay 씬 조립 영역
             var skillLabels = BuildSkillSlots(ui, root.transform); // 보드 오른쪽의 대표 스킬 네 슬롯
 
             var exploration = StatePanel(ui, root.transform, "GameplayExploration", "이동", "연결된 방으로 이동합니다."); // 같은 씬의 이동 상황 영역
+            var rooms = new Button[StageMapGenerator.MaxConnections]; // 실제로 연결할 수 있는 세 이동 방향
+            for (var i = 0; i < rooms.Length; i++) // 탐험 패널의 연결 방향에 사용할 버튼 조립
+            { // 연결 방 버튼 배치 시작
+                rooms[i] = AddButton(ui, exploration, $"GameplayMove{i + 1}", "", new Vector2(-310f + i * 310f, -72f), 270f); // 방향과 방 유형을 표시할 고정 위치
+            } // 연결 방 버튼 배치 끝
             var battle = StatePanel(ui, root.transform, "GameplayBattle", "전투", "현재 방의 전투를 진행합니다."); // 적 카드가 들어갈 공통 상황 영역
             var reward = StatePanel(ui, root.transform, "GameplayReward", "전투 승리", "보상을 확인합니다."); // 보상 확인 패널
             var defeat = StatePanel(ui, root.transform, "GameplayDefeat", "전투 패배", "현재 방의 전투에 다시 도전합니다."); // 같은 방 재도전 패널
@@ -55,7 +61,7 @@ namespace ProjectP.EditorTools // 정식 Gameplay 씬 조립 영역
             var retry = AddButton(ui, defeat, "GameplayRetry", "재도전", new Vector2(0f, -73f)); // 전투 재도전
             var clearedReturn = AddButton(ui, cleared, "GameplayClearedReturn", "허브로", new Vector2(0f, -73f)); // 클리어 후 허브 복귀
             var missingReturn = AddButton(ui, missing, "GameplayMissingReturn", "허브로", new Vector2(0f, -73f)); // 스테이지 선택을 위한 허브 진입
-            var statePanels = new[] { exploration.gameObject, battle.gameObject, reward.gameObject, defeat.gameObject, cleared.gameObject }; // GameplayState 순서대로 상태 패널 준비
+            var statePanels = new[] { exploration.gameObject, battle.gameObject, reward.gameObject, defeat.gameObject, cleared.gameObject }; // 공통 HUD의 상태 패널 표시 순서
             foreach (var panel in statePanels) panel.SetActive(false); // 세션 처리 전 겹쳐 보이는 패널 방지
 
             UIFactory.Wire(board, ("cancelOverlay", PuzzleTestBuilder.BuildCancelOverlay(ui, root.transform))); // 공통 보드 외부 취소 표시
@@ -65,6 +71,7 @@ namespace ProjectP.EditorTools // 정식 Gameplay 씬 조립 영역
                 ("continueReward", rewardContinue), ("retry", retry), ("clearedReturn", clearedReturn), ("missingReturn", missingReturn), // 상태 패널 조작 연결
                 ("settingsButton", options), ("settings", optionsPanel)); // 기존 설정 패널 연결
             UIFactory.WireArray(controller, "skills", skillLabels); // 공통 스킬 슬롯 표시 연결
+            UIFactory.WireArray(controller, "roomButtons", rooms); // 이동 방향 버튼을 현재 방 연결과 연동
             UIFactory.WireArray(controller, "statePanels", statePanels); // Scene을 유지한 상태 패널 전환
             UIFactory.SetLayerRecursively(root, LayerMask.NameToLayer("UI")); // 공통 캔버스에 UI 레이어 적용
             UIFactory.SaveScene(scene); // 빌드가 읽을 실제 Scene 에셋 저장

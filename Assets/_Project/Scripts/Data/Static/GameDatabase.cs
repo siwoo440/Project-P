@@ -18,11 +18,23 @@ namespace ProjectP.Data
         [SerializeField] private List<GemData> gems = new List<GemData>();
         [SerializeField] private List<CharacterData> characters = new List<CharacterData>(); // 전체 캐릭터 목록
         [SerializeField] private List<EnemyData> enemies = new List<EnemyData>(); // 적 정의와 행동 패턴 목록
+        [SerializeField] private List<StageData> stages = new List<StageData>(); // 챕터별 스테이지 정의 목록
 
         public PuzzleConfig Puzzle => puzzleConfig;
         public IReadOnlyList<GemData> Gems => gems;
         public IReadOnlyList<CharacterData> Characters => characters; // 캐릭터 정의 읽기 전용 목록
         public IReadOnlyList<EnemyData> Enemies => enemies; // 적 정의 읽기 전용 목록
+        public IReadOnlyList<StageData> Stages => stages; // 스테이지 선택과 시드 생성용 정의 목록
+
+        public StageData GetStage(string id) // 세션의 스테이지 식별자로 생성 규칙 읽기
+        { // 스테이지 정의 검색 시작
+            if (string.IsNullOrWhiteSpace(id)) return null; // 빈 스테이지 식별자 제외
+            foreach (var stage in stages) // 등록된 스테이지 원본 검색
+            { // 스테이지 식별자 비교 시작
+                if (stage != null && stage.Id == id) return stage; // 같은 스테이지 정의 반환
+            } // 스테이지 식별자 비교 끝
+            return null; // 등록되지 않은 스테이지
+        } // 스테이지 정의 검색 끝
 
         public EnemyData GetEnemy(string id) // 적 식별자로 원본 정의 조회
         { // 적 조회 시작
