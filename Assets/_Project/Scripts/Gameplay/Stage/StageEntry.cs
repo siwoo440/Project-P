@@ -9,6 +9,12 @@ namespace ProjectP.Gameplay.Stage // 메인 허브와 스테이지 진입 연결
 { // 스테이지 입장 영역 시작
     public static class StageEntry // 실제 스테이지 입장을 준비하고 씬 사이에서 전달
     { // 입장 처리 시작
+        public static bool TryCreate(GameDatabase database, SaveData save, string stageId, out SessionData session, out string feedback) // 확정 편성으로 다음 도전 준비
+        { // 허브 편성 사용 시작
+            var choices = PartyFormation.ReadSavedChoices(save); // 마지막 확정 편성의 독립된 목록 읽기
+            return TryCreate(database, save, stageId, choices[0], new ArraySegment<string>(choices, 1, PartyFormation.PassiveSlotCount), out session, out feedback); // 메인과 패시브를 검증한 새 도전
+        } // 허브 편성 사용 끝
+
         public static bool TryCreate(GameDatabase database, SaveData save, string stageId, string mainId, IReadOnlyList<string> passiveIds, out SessionData session, out string feedback) // 선택한 스테이지와 편성으로 새 도전 구성
         { // 입장 정보 검사 시작
             session = null; // 유효한 진입 데이터가 없다면 빈 세션 반환

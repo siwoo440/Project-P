@@ -32,6 +32,7 @@ namespace ProjectP.Data
         public List<string> unlockedCharacterIds = new List<string>();
 
         public int currentChapter;
+        public List<string> hubPartyIds = new List<string>(); // 마지막 확정 편성의 메인과 순서가 있는 패시브 세 명
 
         // --- 이어하기용 스냅샷 ---
         /// <summary>

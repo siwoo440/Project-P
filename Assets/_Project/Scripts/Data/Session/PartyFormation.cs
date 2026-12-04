@@ -1,5 +1,6 @@
 using System; // 문자열과 입력 인수 검증
 using System.Collections.Generic; // 편성 슬롯과 중복 검사
+using System.Linq; // 저장 편성과 캐릭터 자리 조회
 
 namespace ProjectP.Data // 파티 세션 데이터 영역
 { // 데이터 영역 시작
@@ -16,6 +17,28 @@ namespace ProjectP.Data // 파티 세션 데이터 영역
     public static class PartyFormation // 파티 편성 검증과 스테이지 사본 생성
     { // 편성 처리 시작
         public const int PassiveSlotCount = 3; // 스테이지 진입에 필요한 패시브 자리 수
+        public const int SlotCount = 1 + PassiveSlotCount; // 메인과 패시브의 전체 편성 자리
+
+        public static string[] ReadSavedChoices(SaveData save) => save.hubPartyIds?.Count == SlotCount // 이전 저장과 확정한 새 편성 구분
+            ? save.hubPartyIds.ToArray() : new[] { "CH001", "CH005", "CH009", "CH013" }; // 기존 대표 편성으로 시작할 초기 저장
+
+        public static bool TrySaveChoices(GameDatabase database, SaveData candidate, IReadOnlyList<string> choices, out PartyFormationError error) // 진행 후보의 신규 편성 저장 준비
+        { // 편성 저장 후보 처리 시작
+            if (!TryCreateSnapshot(database, candidate, choices, out _, out error)) return false; // 빈자리·중복·보유·성장 검증
+            candidate.hubPartyIds = new List<string>(choices); // UI의 변경과 분리한 편성 목록
+            return true; // 지정한 저장 후보에만 유효한 편성 반영
+        } // 편성 저장 후보 처리 끝
+
+        public static bool TryCreateSnapshot(GameDatabase database, SaveData save, IReadOnlyList<string> choices, out PartySnapshot snapshot, out PartyFormationError error) // 전체 선택 목록의 편성 검증
+        { // 편성 목록 검증 시작
+            if (choices?.Count != SlotCount || choices.Any(string.IsNullOrWhiteSpace)) // 네 곳 모두 실제 캐릭터 선택 확인
+            { // 빈자리 확인 시작
+                snapshot = null; // 일부 편성의 전투 전달 차단
+                error = PartyFormationError.WrongPartySize; // 비어 있거나 맞지 않는 편성 자리 수
+                return false; // 빈자리가 있는 선택 거부
+            } // 빈자리 확인 끝
+            return TryCreateSnapshot(database, save, choices[0], choices.Skip(1).ToArray(), out snapshot, out error); // 역할별 편성 규칙과 스냅샷 재사용
+        } // 편성 목록 검증 끝
 
         public static bool TryCreateSnapshot( // 메인 한 명과 순서가 있는 패시브 편성 확정
             GameDatabase database, SaveData save, string mainId, IReadOnlyList<string> passiveIds, // 원본 정의·저장과 선택한 캐릭터

@@ -1,5 +1,7 @@
 using System.Collections; // Unity 씬 및 플레이 모드 테스트
 using System.Collections.Generic; // 실제 맵에서 전투까지의 이동 기록
+using System.IO; // 격리된 테스트 저장 파일 확인
+using System.Reflection; // 실제 사용자 저장 경로를 피해 검증 파일 연결
 using NUnit.Framework; // 스테이지 상태와 화면 검증
 using ProjectP.Core; // 전역 씬 이동과 세션 전달
 using ProjectP.Data; // 스테이지와 파티 데이터
@@ -60,6 +62,7 @@ namespace ProjectP.Tests.EditMode // 스테이지 화면 검증 영역
             GameServices.Save.Data.permanentCurrency = 125; // 홈에서 확인할 성장 재화
             GameServices.Save.Data.clearedStageIds = new List<string> { "STAGE_PROTO_01" }; // 홈에서 확인할 완료 스테이지
             GameServices.Save.Data.hasSuspendedSession = false; // 미저장 도전의 이어하기 버튼 검증
+            GameServices.Save.Data.hubPartyIds = defaults.hubPartyIds; // 이번 테스트의 초기 편성을 빈 저장으로 지정
             Assert.IsTrue(GameServices.Scenes.Load(SceneNames.MainHub)); // 저장 파일 변경 없이 정식 허브 진입
             deadline = Time.realtimeSinceStartup + 20f; // 허브 진입 대기 제한
             while ((SceneManager.GetActiveScene().name != SceneNames.MainHub || GameServices.Scenes.IsLoading) && Time.realtimeSinceStartup < deadline) yield return null; // 실제 MainHub 씬과 서비스 대기
@@ -76,6 +79,8 @@ namespace ProjectP.Tests.EditMode // 스테이지 화면 검증 영역
             var session = hud.Stage.Session; // 실제 허브가 만든 스테이지 세션
             Assert.AreEqual("STAGE_PROTO_01", session.stageId); // 선택한 테스트 스테이지의 식별자
             Assert.AreEqual(3, session.party.passives.Count); // 실제로 편성한 패시브 캐릭터 수
+            Assert.AreEqual("CH006", session.party.passives[0].characterId); // 허브에서 확정한 변경을 Gameplay로 전달
+            Assert.AreEqual("SKILL_CH006_01", session.party.passives[0].skillId); // 지정 캐릭터의 실제 대표 스킬 전달
             Assert.That(session.mainCurrentHp, Is.GreaterThan(87)); // 편성 최대 체력으로 정상 진입
             session.mainCurrentHp = 87; // 이 테스트에서 패배를 재현할 메인 진입 체력
             Assert.IsFalse(GameServices.Game.HasPendingSession); // 전역 매니저의 전달 슬롯 비우기
@@ -153,6 +158,7 @@ namespace ProjectP.Tests.EditMode // 스테이지 화면 검증 영역
             Assert.IsTrue(GameObject.Find("HubGrowthPanel") != null); // 성장 패널 표시
             GameObject.Find("HubNavFormation").GetComponent<Button>().onClick.Invoke(); // 편성 메뉴 클릭
             Assert.IsTrue(GameObject.Find("HubFormationPanel") != null); // 편성 패널 표시
+            VerifyPartyEditor(); // 실제 메인과 패시브 후보 조작 검증
             GameObject.Find("HubNavStages").GetComponent<Button>().onClick.Invoke(); // 스테이지 선택 메뉴 클릭
             Assert.IsTrue(GameObject.Find("HubStagesPanel") != null); // 스테이지 선택 패널 표시
             GameObject.Find("HubNavHome").GetComponent<Button>().onClick.Invoke(); // 허브의 홈 버튼 클릭
@@ -174,6 +180,50 @@ namespace ProjectP.Tests.EditMode // 스테이지 화면 검증 영역
             Assert.That(GameObject.Find("CharacterPassive").GetComponent<TMP_Text>().text, Does.Contain(GameServices.Data.Database.GetCharacter("CH005").Passive.Id)); // 고유 패시브의 실제 식별자
             Assert.IsFalse(GameObject.Find("CharacterSetSkill").GetComponent<Button>().interactable); // 이미 지정된 대표 스킬의 중복 저장 방지
         } // 캐릭터 정보 검사 끝
+
+        private static void VerifyPartyEditor() // 실제 슬롯과 보유 캐릭터 조작 확인
+        { // 편성 조작 검사 시작
+            var roster = GameObject.Find("PartyRoster"); // 편성 가능한 보유 캐릭터 목록
+            Assert.IsNotNull(roster, "정식 파티 편성 후보 목록"); // 실제 선택 가능한 목록 존재
+            Assert.AreEqual(16, roster.GetComponentsInChildren<Button>().Length); // 시작 보유 캐릭터 모두 후보에 표시
+            var slot = GameObject.Find("PartySlot02").GetComponent<Button>(); // 패시브 첫째 자리
+            var name = GameObject.Find("PartySlot02Name").GetComponent<TMP_Text>(); // 선택한 슬롯의 캐릭터와 대표 스킬
+            var confirm = GameObject.Find("PartyConfirm").GetComponent<Button>(); // 저장된 편성을 바꾸는 확정 버튼
+            slot.onClick.Invoke(); // 패시브 첫째 자리를 선택
+            GameObject.Find("PartyClearSlot").GetComponent<Button>().onClick.Invoke(); // 자리 비우기
+            Assert.IsFalse(confirm.interactable); // 빈자리가 있는 편성의 저장 차단
+            GameObject.Find("PartyCandidate01").GetComponent<Button>().onClick.Invoke(); // 메인과 중복인 캐릭터 선택 시도
+            Assert.IsFalse(confirm.interactable); // 중복 캐릭터로 편성 확정 불가
+            GameObject.Find("PartyCandidate06").GetComponent<Button>().onClick.Invoke(); // 보유한 CH006을 패시브 첫째 자리로 선택
+            Assert.That(name.text, Does.Contain("CH006")); // 실제 슬롯에서 새 캐릭터 표시
+            Assert.That(name.text, Does.Contain("SKILL_CH006_01")); // 슬롯의 대표 스킬 표시
+            Assert.IsTrue(confirm.interactable); // 유효한 네 자리 확정 가능
+            SavePartyIntoTestFile(confirm); // 실제 버튼의 디스크 저장과 데이터 반영 검증
+            Assert.IsFalse(confirm.interactable); // 확정 후 동일 편성 중복 저장 잠금
+            Assert.That(GameObject.Find("PartyPassive").GetComponent<TMP_Text>().text, Does.Contain(GameServices.Data.Database.GetCharacter("CH006").Passive.Id)); // 패시브 자리의 실제 발동 효과 표시
+        } // 편성 조작 검사 끝
+
+        private static void SavePartyIntoTestFile(Button confirm) // 실제 UI의 확정 저장을 격리된 파일로 검증
+        { // 테스트 저장 연결 시작
+            var save = GameServices.Save; // 현재 씬에서 사용하는 저장 서비스
+            var pathField = typeof(SaveManager).GetField("savePath", BindingFlags.Instance | BindingFlags.NonPublic); // 테스트 파일로 바꿀 진행 저장 경로
+            Assert.IsNotNull(pathField, "확정 편성 검증용 저장 경로"); // 실제 개인 저장을 건드리기 전 격리 경로 확인
+            var originalPath = pathField.GetValue(save); // 테스트 이후 복구할 원래 위치
+            var path = Path.Combine(Path.GetTempPath(), $"project-p-day26-{System.Guid.NewGuid():N}.json"); // 이번 테스트 전용 임시 파일
+            try // 검사 결과와 관계없이 저장 환경 복구
+            { // 테스트 파일에 편성 저장 시작
+                pathField.SetValue(save, path); // 실제 게임 저장 대신 임시 경로 전달
+                confirm.onClick.Invoke(); // 사용자가 고른 네 자리를 실제 버튼으로 저장
+                var written = JsonUtility.FromJson<SaveData>(File.ReadAllText(path)); // 저장한 JSON을 같은 포맷으로 읽기
+                CollectionAssert.AreEqual(new[] { "CH001", "CH006", "CH009", "CH013" }, written.hubPartyIds); // 디스크에 기록한 네 자리와 순서 확인
+            } // 테스트 파일에 편성 저장 끝
+            finally // 실제 저장 경로와 테스트 파일 복구
+            { // 테스트 임시 상태 정리 시작
+                pathField.SetValue(save, originalPath); // 원래 저장 경로로 복구
+                File.Delete(path); // 이번 테스트가 만든 파일만 삭제
+                File.Delete(path + ".tmp"); // 실패 시 남을 수 있는 임시 교체 파일 삭제
+            } // 테스트 임시 상태 정리 끝
+        } // 테스트 저장 연결 끝
 
         private static void WaitThroughEnemyTurns(StageManager stage) // 실제 턴 넘기기 버튼으로 패배까지 진행
         { // 적 공격을 받는 턴 진행 시작

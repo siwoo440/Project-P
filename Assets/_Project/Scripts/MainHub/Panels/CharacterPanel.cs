@@ -177,7 +177,7 @@ namespace ProjectP.MainHub // 메인 허브 캐릭터 화면
             _ => ("보드 제어형", GemType.Chaos) // 보드 제어형 프리뷰와 역할
         }; // 유형 표시 목록 끝
 
-        private static string DescribePassive(PassiveData data) // 고유 패시브의 조건과 효과 요약
+        internal static string DescribePassive(PassiveData data) // 캐릭터와 편성 화면의 고유 패시브 요약
         { // 패시브 상세 표시 시작
             if (data == null) return "고유 패시브 없음"; // 패시브 정의가 없는 경우
             var trigger = data.Trigger == PassiveTrigger.BattleStart ? "전투 시작" : "패시브 편성 중"; // 발동 조건 표시

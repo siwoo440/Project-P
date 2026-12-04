@@ -41,7 +41,7 @@ namespace ProjectP.EditorTools // 정식 MainHub 화면 조립
             var resume = ButtonAt(ui, actions, "HubContinue", "이어하기", new Vector2(0f, 144f), 334f, ButtonStyle.Secondary); // 기존 스테이지 상태로 재입장
             var select = ButtonAt(ui, actions, "HubStageSelect", "스테이지 선택", new Vector2(0f, 65f), 334f, ButtonStyle.Primary); // 정식 선택 패널로 전환
             var entry = ButtonAt(ui, actions, "PrototypeStageStart", "프로토타입 입장", new Vector2(0f, -33f), 334f, ButtonStyle.Secondary); // 첫 플레이 경로 유지
-            var party = ui.Text("PrototypeParty", actions, "CH001 · CH005 · CH009 · CH013", 22f, ui.Theme.textSecondary); // 함께 시작할 네 캐릭터
+            var party = ui.Text("PrototypeParty", actions, "", 22f, ui.Theme.textSecondary); // 함께 시작할 실제 확정 편성
             UIFactory.Place(party.rectTransform, new Vector2(385f, 49f), new Vector2(0f, -92f)); // 입장 버튼 아래 대표 파티 정보
             var status = ui.Text("StageEntryStatus", actions, "", 22f, ui.Theme.textSecondary); // 실제 전환 상태 또는 실패 사유
             UIFactory.Place(status.rectTransform, new Vector2(375f, 62f), new Vector2(0f, -157f)); // 대표 파티 아래의 입장 피드백
@@ -52,8 +52,7 @@ namespace ProjectP.EditorTools // 정식 MainHub 화면 조립
             var overview = ui.Text("HubGrowthOverview", growth, "", 29f, ui.Theme.accent, FontStyles.Bold); // 성장에서 확인할 공용 재화
             UIFactory.Place(overview.rectTransform, new Vector2(680f, 48f), new Vector2(0f, 145f)); // 현재 성장 재화 표시
             var formation = HubPanel(ui, root.transform, "HubFormationPanel", "파티 편성"); // 메인과 패시브 편성 접근
-            var slots = ui.Text("HubFormationSlots", formation, "메인 1명 · 패시브 3명", 27f, ui.Theme.textSecondary); // 편성할 슬롯 수
-            UIFactory.Place(slots.rectTransform, new Vector2(640f, 47f), new Vector2(0f, 145f)); // 편성 제목 아래의 기준 안내
+            PartyFormationPanelBuilder.Build(ui, formation); // 편성 역할과 보유 캐릭터 후보 연결
             var stages = HubPanel(ui, root.transform, "HubStagesPanel", "스테이지 선택"); // 허브 내부의 스테이지 선택 영역
             var panels = new[] { home.gameObject, characters.gameObject, growth.gameObject, formation.gameObject, stages.gameObject }; // 허브 내비게이션 순서와 일치하는 화면들
             for (var i = 1; i < panels.Length; i++) panels[i].SetActive(false); // 홈 이외의 패널은 처음에 숨김
@@ -62,7 +61,7 @@ namespace ProjectP.EditorTools // 정식 MainHub 화면 조립
             var screen = root.AddComponent<MainHubScreen>(); // 버튼과 실제 스테이지 진입 동작 연결
             UIFactory.Wire(screen, ("startPrototype", entry), ("returnTitle", titleReturn), ("settingsButton", options), ("settings", settings), ("status", status), // 기존 입장과 진입 조작
                 ("resume", resume), ("selectStage", select), ("chapter", chapter), ("stageProgress", progress), ("rosterProgress", roster), // 홈 진행 정보와 스테이지 진입
-                ("growthCurrency", currency), ("growthOverview", overview)); // 공용 영구 재화 표시
+                ("growthCurrency", currency), ("growthOverview", overview), ("prototypeParty", party)); // 공용 영구 재화와 확정 편성 표시
             UIFactory.WireArray(screen, "panels", panels); // 같은 씬의 각 내부 패널
             UIFactory.WireArray(screen, "navigation", navigation); // 왼쪽 내비게이션과 패널을 연결
             UIFactory.SetLayerRecursively(root, LayerMask.NameToLayer("UI")); // 버튼과 설정 전체 UI 레이어와 동일하게 적용

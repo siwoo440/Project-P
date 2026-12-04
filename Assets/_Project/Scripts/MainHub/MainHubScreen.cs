@@ -21,8 +21,6 @@ namespace ProjectP.MainHub // 메인 허브 화면 영역
 
     public sealed class MainHubScreen : MonoBehaviour // 프로토타입의 정식 허브 진입 화면
     { // 허브 화면 시작
-        private static readonly string[] PrototypePassives = { "CH005", "CH009", "CH013" }; // 첫 플레이 검증에 배치할 대표 패시브
-
         [SerializeField] private string prototypeStageId = "STAGE_PROTO_01"; // 첫 플레이 검증용 스테이지
         [SerializeField] private Button startPrototype; // 대표 파티의 스테이지 입장 버튼
         [SerializeField] private Button returnTitle; // 타이틀로 돌아가는 버튼
@@ -38,6 +36,7 @@ namespace ProjectP.MainHub // 메인 허브 화면 영역
         [SerializeField] private TMP_Text rosterProgress; // 현재 보유 캐릭터와 전체 등록 수
         [SerializeField] private TMP_Text growthCurrency; // 공용 영구 성장 재화
         [SerializeField] private TMP_Text growthOverview; // 성장 패널의 실제 보유 재화
+        [SerializeField] private TMP_Text prototypeParty; // 다음 도전에 적용할 확정 편성
 
         private void Start() // 허브의 실제 플레이 시작 조작 연결
         { // 허브 조작 초기화 시작
@@ -76,6 +75,7 @@ namespace ProjectP.MainHub // 메인 허브 화면 영역
             rosterProgress.text = $"보유 캐릭터 {owned} / {database.Characters.Count}"; // 플레이어 보유 목록 요약
             growthCurrency.text = $"GrowthCurrency {save.permanentCurrency}"; // 공용 영구 재화 잔액
             growthOverview.text = growthCurrency.text; // 성장 화면에 같은 현재 잔액 표시
+            prototypeParty.text = string.Join(" · ", PartyFormation.ReadSavedChoices(save)); // 확정 편성 또는 초기 대표 파티
             resume.interactable = CanResume(save); // 이어갈 유효한 스테이지가 있을 때만 버튼 활성
         } // 프로필과 진행 안내 끝
 
@@ -98,7 +98,7 @@ namespace ProjectP.MainHub // 메인 허브 화면 영역
             if (GameServices.Scenes.IsLoading) return; // 이미 진행 중인 씬 전환 중복 방지
             var save = GameServices.Save.Data; // 실제 보유 캐릭터와 스킬 성장
             var database = GameServices.Data.Database; // 카탈로그에 등록한 스테이지 원본
-            if (!StageEntry.TryCreate(database, save, prototypeStageId, "CH001", PrototypePassives, out var session, out var feedback)) // 실제 보유 편성으로 첫 스테이지 생성
+            if (!StageEntry.TryCreate(database, save, prototypeStageId, out var session, out var feedback)) // 실제 확정 편성으로 첫 스테이지 생성
             { // 대표 파티 입장 실패 시작
                 status.text = feedback; // 다음 조치를 확인할 실패 원인 안내
                 return; // 유효한 스테이지 생성 전에는 허브 유지
