@@ -71,7 +71,6 @@ namespace ProjectP.EditorTools
                 ("settingsPanel", settingsPanel));
 
             dialog.gameObject.SetActive(false);
-            settingsPanel.gameObject.SetActive(false);
             UIFactory.SetLayerRecursively(root, LayerMask.NameToLayer("UI"));
             UIFactory.SaveScene(scene);
             Debug.Log("[TitleUIBuilder] 01_Title 화면 조립 완료");
@@ -140,6 +139,7 @@ namespace ProjectP.EditorTools
                 ("masterSlider", master), ("bgmSlider", bgm), ("sfxSlider", sfx),
                 ("masterValueText", masterValue), ("bgmValueText", bgmValue), ("sfxValueText", sfxValue),
                 ("closeButton", close));
+            dim.gameObject.SetActive(false); // 모든 씬에서 버튼으로 열기 전 설정 창 감춤
             return panel;
         }
 

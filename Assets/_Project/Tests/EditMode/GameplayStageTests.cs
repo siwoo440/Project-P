@@ -74,6 +74,7 @@ namespace ProjectP.Tests.EditMode // 스테이지 화면 검증 영역
             yield return null; // 컨트롤러와 보드의 Start 초기화 프레임
             var hud = Object.FindFirstObjectByType<GameplayUIController>(); // 실제 조립된 Gameplay HUD
             Assert.IsNotNull(hud); // 테스트 전용 화면과 구분된 정식 씬 확인
+            Assert.IsNull(GameObject.Find("SettingsPanel"), "Gameplay 첫 화면에 설정 창이 열리면 안 됩니다."); // 공통 UI가 실제 조작을 가리지 않는지 검증
             var session = hud.Stage.Session; // 실제 허브가 만든 스테이지 세션
             Assert.AreEqual("STAGE_PROTO_01", session.stageId); // 선택한 테스트 스테이지의 식별자
             Assert.AreEqual(3, session.party.passives.Count); // 실제로 편성한 패시브 캐릭터 수
@@ -143,6 +144,7 @@ namespace ProjectP.Tests.EditMode // 스테이지 화면 검증 영역
         { // 허브의 홈 상태 확인 시작
             var home = GameObject.Find("HubHomePanel"); // 초기 홈 패널
             Assert.IsNotNull(home, "정식 MainHub 홈 패널"); // 타이틀 진입과 같은 기본 상태
+            Assert.IsNull(GameObject.Find("SettingsPanel"), "허브 첫 화면에 설정 창이 열리면 안 됩니다."); // 기본 상태에서 탐색 버튼 입력 차단 방지
             Assert.That(GameObject.Find("HubGrowthCurrency").GetComponent<TMP_Text>().text, Does.Contain("125")); // 저장된 공용 성장 재화 표시
             Assert.That(GameObject.Find("HubStageProgress").GetComponent<TMP_Text>().text, Does.Contain("1 / 1")); // 실제 스테이지 완료 수 표시
             Assert.That(GameObject.Find("HubRosterProgress").GetComponent<TMP_Text>().text, Does.Contain("16")); // 실제 시작 보유 캐릭터 수 표시
