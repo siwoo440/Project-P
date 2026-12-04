@@ -1,0 +1,30 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0bccedb82424f6200a7a620c9e6fa2df, type: 3}
+  m_Name: Enemy_EN003
+  m_EditorClassIdentifier: ProjectP.Runtime::ProjectP.Data.EnemyData
+  id: EN003
+  previewName: "보드 방해형"
+  rank: 0
+  role: 2
+  baseStats:
+    maxHp: 450
+    physicalAttack: 65
+    magicAttack: 50
+    defense: 30
+    resistance: 30
+  baseActionCount: 2
+  actionPattern:
+  - {fileID: 11400000, guid: 4b4d694661ccbe8da3463127c50c121b, type: 2}
+  - {fileID: 11400000, guid: 016d1e8c5afa9f43ed0c358a60440aa8, type: 2}
+  - {fileID: 11400000, guid: 4b4d694661ccbe8da3463127c50c121b, type: 2}
+  portrait: {fileID: 21300000, guid: 9dbd8e008ed8dc42ee57619feabb7ff3, type: 3}

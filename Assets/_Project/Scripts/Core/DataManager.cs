@@ -27,6 +27,7 @@ namespace ProjectP.Core
             }
 
             database.ValidateCharacterRoster(); // 시작 16명과 스킬·패시브 원본 참조 검사
+            database.ValidateEnemyCatalog(); // 적 기본 수치와 행동 원본 참조 검사
             Database = database;
         }
     }

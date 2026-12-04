@@ -1,0 +1,86 @@
+using System.Collections; // 플레이 모드 대기
+using System.Linq; // 적 뷰와 행동 목록 검사
+using NUnit.Framework; // 데이터와 화면 검증
+using ProjectP.Core; // Boot를 거친 씬 이름 확인
+using ProjectP.Data; // 적 정의 조회
+using ProjectP.Gameplay.Battle; // 적 HUD 참조
+using TMPro; // 실제 HUD 문구 읽기
+using UnityEditor; // Unity 에셋 로드
+using UnityEditor.SceneManagement; // 개발 씬 열기
+using UnityEngine; // 화면 오브젝트와 좌표
+using UnityEngine.SceneManagement; // 현재 씬 확인
+using UnityEngine.TestTools; // 에디터 플레이 모드 전환
+using UnityEngine.UI; // 실제 미리보기 버튼과 아이콘
+
+namespace ProjectP.Tests.EditMode // 적 에셋과 개발 씬 검증
+{ // 테스트 영역 시작
+    public class EnemyBattleSceneTests // 12일차 적 프로토타입 검증
+    { // 통합 검증 시작
+        [UnityTest] // 실제 데이터베이스 에셋 사용
+        public IEnumerator EnemyCatalog_RegistersThreeDistinctPatternsAndBoardParameters() // 레퍼런스와 기획서 수치 검사
+        { // 적 에셋 검증 시작
+            var database = AssetDatabase.LoadAssetAtPath<GameDatabase>("Assets/_Project/Data/GameDatabase.asset"); // Boot 데이터베이스 읽기
+            var enemies = database.Enemies.ToArray(); // 등록된 적 3종
+            Assert.AreEqual(3, enemies.Length); // 프로토타입 적 수 확인
+            CollectionAssert.AreEqual(new[] { 500, 400, 450 }, enemies.Select(enemy => enemy.BaseStats.MaxHp)); // 기획서의 기본 체력
+            CollectionAssert.AreEqual(new[] { 2, 3, 2 }, enemies.Select(enemy => enemy.BaseActionCount)); // 기획서의 기본 행동 카운트
+            CollectionAssert.AreEqual(new[] { EnemyRole.Attacker, EnemyRole.Mage, EnemyRole.BoardDisruptor }, enemies.Select(enemy => enemy.Role)); // 적 유형 순서
+            CollectionAssert.AreEqual(new[] { "ENEMY_SKILL_EN001_01", "ENEMY_SKILL_EN001_01", "ENEMY_SKILL_EN001_02" }, enemies[0].ActionPattern.Select(action => action.Id)); // 공격형 행동 순서
+            CollectionAssert.AreEqual(new[] { EnemyActionKind.Damage, EnemyActionKind.Status, EnemyActionKind.Damage }, enemies[1].ActionPattern.Select(action => action.Kind)); // 마법형 행동 순서
+            CollectionAssert.AreEqual(new[] { EnemyActionKind.Damage, EnemyActionKind.Board, EnemyActionKind.Damage }, enemies[2].ActionPattern.Select(action => action.Kind)); // 방해형 행동 순서
+            Assert.AreNotEqual(enemies[0].ActionPattern[0].PowerMultiplier, enemies[0].ActionPattern[2].PowerMultiplier); // 강공격의 개별 배율
+            var status = enemies[1].ActionPattern[1]; // 마법형 디버프 정의
+            Assert.AreEqual((EnemyStatusKind.DamageOverTime, 12, 3), (status.StatusKind, status.StatusAmount, status.DurationTurns)); // 개별 상태 수치
+            var board = enemies[2].ActionPattern[1]; // 보드 방해 정의
+            Assert.AreEqual((EnemyActionTarget.PuzzleBoard, EnemyBoardEffect.Lock, EnemyBoardTarget.RandomNormalGem, 2, 1), // 방해 사양에서 읽을 대상·개수·시간
+                (board.Target, board.BoardEffect, board.BoardTarget, board.BoardCellCount, board.DurationTurns)); // 에셋에 지정한 개별 설정
+            Assert.IsTrue(enemies.All(enemy => enemy.Portrait != null && enemy.ActionPattern.All(action => action.Icon != null))); // 초상과 행동 아이콘 참조
+            yield break; // 에셋 검증 종료
+        } // 적 에셋 검증 끝
+
+        [UnityTest] // 실제 개발 전투 씬 실행
+        public IEnumerator DevBattle_ShowsHealthCountdownAndUpcomingActionsUpToFiveEnemies() // 화면 위젯과 예고 조작 확인
+        { // 플레이 검증 시작
+            EditorSceneManager.OpenScene("Assets/_Project/Scenes/Dev/Dev_BattleTest.unity"); // 개발 전투 씬 열기
+            yield return new EnterPlayMode(); // 실제 Boot와 화면 초기화
+            var deadline = Time.realtimeSinceStartup + 15f; // 대기 시간 제한
+            while ((SceneManager.GetActiveScene().name != SceneNames.DevBattleTest || VisibleCards().Length == 0) && Time.realtimeSinceStartup < deadline) yield return null; // Boot 복귀와 HUD 표시 대기
+            var cards = VisibleCards(); // 현재 배치된 적 카드
+            Assert.AreEqual(3, cards.Length); // 기본 미리보기 적 수
+            Assert.AreEqual("HP 500 / 500", Label(cards[0], "HpLabel")); // 공격형 체력 숫자
+            Assert.AreEqual("행동까지 2턴", Label(cards[2], "CountLabel")); // 방해형 기본 카운트
+            Assert.AreEqual("약공격", Label(cards[2], "ActionLabel")); // 방해형의 첫 행동
+            Assert.AreEqual("대상 · 메인 캐릭터", Label(cards[0], "TargetLabel")); // 공격 대상 표시
+            Assert.That(Label(cards[0], "DetailLabel"), Does.Contain("예상 피해")); // 일반 공격 피해 예고
+            Assert.IsNotNull(cards[0].transform.Find("ActionIcon").GetComponent<Image>().sprite); // 다음 행동의 실제 아이콘 이미지
+
+            var preview = GameObject.Find("PreviewAdvance").GetComponent<Button>(); // 미리보기 진행 버튼
+            preview.onClick.Invoke(); // 행동 카운트 한 번 감소
+            Assert.AreEqual("행동까지 1턴", Label(cards[2], "CountLabel")); // 감소한 행동 카운트
+            Assert.AreEqual(0.5f, cards[2].transform.Find("ActionBar/Fill").GetComponent<RectTransform>().anchorMax.x, 0.01f); // 반까지 차오른 행동 게이지
+            preview.onClick.Invoke(); // 행동 준비 상태 도달
+            Assert.AreEqual("행동 가능 · 0턴", Label(cards[2], "CountLabel")); // 0턴 행동 가능 표시
+            preview.onClick.Invoke(); // 행동 대신 다음 예고로 이동
+            Assert.AreEqual("보드 방해", Label(cards[2], "ActionLabel")); // 패턴에 따른 다음 예고
+            Assert.AreEqual("대상 · 퍼즐 보드", Label(cards[2], "TargetLabel")); // 방해의 실제 대상
+            Assert.That(Label(cards[2], "DetailLabel"), Does.Contain("2칸 잠금 · 1턴")); // 방해 방식과 수치 예고
+            Assert.AreEqual("HP 500 / 500", Label(cards[0], "HpLabel")); // 미리보기 조작 중 HP 유지
+            preview.onClick.Invoke(); // 남은 마법형 카운트를 0으로 감소
+            preview.onClick.Invoke(); // 마법형의 다음 행동 예고 확인
+            Assert.AreEqual("디버프", Label(cards[1], "ActionLabel")); // 마법형의 고정 패턴 두 번째 행동
+            Assert.AreEqual("지속 피해 12 / 턴 · 3턴", Label(cards[1], "DetailLabel")); // 상태 효과의 수치와 지속 시간 표시
+
+            GameObject.Find("PreviewFive").GetComponent<Button>().onClick.Invoke(); // 최대 5명 배치 미리보기
+            Canvas.ForceUpdateCanvases(); // 새로운 가로 배치 갱신
+            cards = VisibleCards(); // 활성 카드 재조회
+            Assert.AreEqual(5, cards.Length); // 최대 5명 UI 배치 확인
+            Assert.IsTrue(cards.Zip(cards.Skip(1), (left, right) => left.transform.localPosition.x < right.transform.localPosition.x).All(next => next)); // 카드의 왼쪽부터 순서 확인
+            Assert.AreEqual("일반 공격", Label(cards[0], "ActionLabel")); // 새 배치에서 첫 행동으로 복구
+            yield return new ExitPlayMode(); // 에디터 모드 복귀
+        } // 플레이 검증 끝
+
+        private static EnemyHudView[] VisibleCards() => Object.FindObjectsByType<EnemyHudView>(FindObjectsSortMode.None).OrderBy(view => view.transform.GetSiblingIndex()).ToArray(); // 활성 카드의 화면 배치 순서
+
+        private static string Label(EnemyHudView card, string name) => card.transform.Find(name).GetComponent<TMP_Text>().text; // 실제 카드의 글자 읽기
+    } // 통합 검증 끝
+} // 테스트 영역 끝

@@ -17,10 +17,52 @@ namespace ProjectP.Data
         [SerializeField] private PuzzleConfig puzzleConfig;
         [SerializeField] private List<GemData> gems = new List<GemData>();
         [SerializeField] private List<CharacterData> characters = new List<CharacterData>(); // 전체 캐릭터 목록
+        [SerializeField] private List<EnemyData> enemies = new List<EnemyData>(); // 적 정의와 행동 패턴 목록
 
         public PuzzleConfig Puzzle => puzzleConfig;
         public IReadOnlyList<GemData> Gems => gems;
         public IReadOnlyList<CharacterData> Characters => characters; // 캐릭터 정의 읽기 전용 목록
+        public IReadOnlyList<EnemyData> Enemies => enemies; // 적 정의 읽기 전용 목록
+
+        public EnemyData GetEnemy(string id) // 적 식별자로 원본 정의 조회
+        { // 적 조회 시작
+            if (string.IsNullOrWhiteSpace(id)) return null; // 빈 식별자 거부
+            foreach (var enemy in enemies) // 등록된 적 정의 순회
+            { // 등록 적 비교 시작
+                if (enemy != null && enemy.Id == id) return enemy; // 동일한 ID의 적 정의
+            } // 등록 적 비교 끝
+
+            return null; // 등록되지 않은 적
+        } // 적 조회 끝
+
+        public void ValidateEnemyCatalog() // Boot에서 적 정의와 행동을 검사
+        { // 적 데이터 검증 시작
+            if (enemies.Count == 0) throw new InvalidOperationException("GameDatabase에 적 데이터가 없습니다."); // 빈 카탈로그 오류
+            var enemyIds = new HashSet<string>(StringComparer.Ordinal); // 적 ID 중복 검사
+            var skills = new Dictionary<string, EnemySkillData>(StringComparer.Ordinal); // 행동 ID별 원본 참조 검사
+            foreach (var enemy in enemies) // 등록된 적 정의 순회
+            { // 적 정의 확인 시작
+                if (enemy == null || string.IsNullOrWhiteSpace(enemy.Id) || !enemyIds.Add(enemy.Id)) // 적 참조와 고유 ID 확인
+                { // 잘못된 적 등록
+                    throw new InvalidOperationException("GameDatabase의 적 참조 또는 ID가 누락되거나 중복됐습니다."); // Boot 실패 사유
+                } // 잘못된 적 등록 끝
+
+                if (enemy.BaseStats.MaxHp < 1 || enemy.BaseActionCount < 1 || enemy.ActionPattern.Count == 0) // 전투에 필요한 최소 수치 확인
+                { // 불완전한 적 정의 처리
+                    throw new InvalidOperationException($"{enemy.Id}의 체력, 기본 행동 카운트 또는 행동 패턴을 확인하세요."); // 대상 적 ID 안내
+                } // 불완전한 적 정의 처리 끝
+
+                foreach (var action in enemy.ActionPattern) // 등록된 행동 반복 목록 순회
+                { // 행동 참조 확인 시작
+                    if (action == null || !action.IsConfigured() || skills.TryGetValue(action.Id, out var other) && other != action) // 누락·미설정·서로 다른 에셋의 ID 중복 확인
+                    { // 잘못된 행동 데이터 처리
+                        throw new InvalidOperationException($"{enemy.Id}의 행동 데이터가 누락됐거나 스킬 ID가 중복됐습니다."); // 잘못된 패턴의 적 ID 안내
+                    } // 잘못된 행동 처리 끝
+
+                    skills[action.Id] = action; // 같은 행동 에셋을 반복하는 패턴 허용
+                } // 행동 참조 확인 끝
+            } // 적 정의 확인 끝
+        } // 적 데이터 검증 끝
 
         /// <summary>종류에 해당하는 보석 정의. 없으면 null.</summary>
         public GemData GetGem(GemType type)
