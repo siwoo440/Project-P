@@ -1,0 +1,57 @@
+using System; // 배치 데이터 오류 확인
+using System.Collections.Generic; // 선택한 패시브 자리 목록
+using ProjectP.Core; // Gameplay 씬 전환과 세션 전달
+using ProjectP.Data; // 스테이지 정의와 확정 편성
+using ProjectP.Gameplay.Battle; // 편성 패시브를 포함한 최대 체력
+using ProjectP.Gameplay.Room; // 입장할 새 도전의 전체 맵
+
+namespace ProjectP.Gameplay.Stage // 메인 허브와 스테이지 진입 연결
+{ // 스테이지 입장 영역 시작
+    public static class StageEntry // 실제 스테이지 입장을 준비하고 씬 사이에서 전달
+    { // 입장 처리 시작
+        public static bool TryCreate(GameDatabase database, SaveData save, string stageId, string mainId, IReadOnlyList<string> passiveIds, out SessionData session, out string feedback) // 선택한 스테이지와 편성으로 새 도전 구성
+        { // 입장 정보 검사 시작
+            session = null; // 유효한 진입 데이터가 없다면 빈 세션 반환
+            var definition = database.GetStage(stageId); // 실제 입장할 스테이지 에셋
+            if (definition == null) // 등록되지 않은 스테이지 확인
+            { // 스테이지 조회 실패 시작
+                feedback = "선택한 스테이지를 찾을 수 없습니다."; // 입장 실패 안내
+                return false; // 등록되지 않은 씬 진입 방지
+            } // 스테이지 조회 실패 끝
+            if (!PartyFormation.TryCreateSnapshot(database, save, mainId, passiveIds, out var formation, out var error)) // 실제 보유·성장·대표 스킬 검사
+            { // 편성 오류 처리 시작
+                feedback = error == PartyFormationError.CharacterUnavailable ? "편성에 사용할 수 없는 캐릭터가 있습니다." : "대표 스킬과 파티 편성을 확인하세요."; // 확인할 편성 항목 안내
+                return false; // 유효한 네 자리 없이는 입장 제한
+            } // 편성 오류 처리 끝
+
+            var party = new BattleParty(database, formation); // 파티 능력치를 같은 전투 규칙으로 계산
+            var candidate = new SessionData // 매번 새 시드와 데이터를 가지는 도전
+            { // 신규 도전 값 설정 시작
+                stageId = definition.Id, // 등록한 스테이지 식별자
+                party = formation, // 확정한 대표 스킬·레벨 사본
+                mainCurrentHp = party.MainStats.MaxHp // 편성 패시브를 반영한 최대 체력
+            }; // 신규 도전 값 설정 끝
+            try // 씬 전환 전에 랜덤 맵 배치 확인
+            { // 스테이지 맵 초기화 시작
+                _ = new RoomManager(candidate, definition); // 새 도전의 방과 입구 설정
+            } // 스테이지 맵 초기화 끝
+            catch (Exception failure) when (failure is ArgumentException || failure is InvalidOperationException) // 수정할 수 있는 스테이지 정의 오류
+            { // 맵 설정 실패 안내 시작
+                feedback = $"스테이지 배치를 확인하세요. {failure.Message}"; // 부정확한 방 구성에서 플레이 시작 금지
+                return false; // 정상 맵이 처리될 때까지 허브 유지
+            } // 맵 설정 실패 안내 끝
+            session = candidate; // 준비한 새 세션 반환
+            feedback = ""; // 유효한 스테이지 입장
+            return true; // 다음 씬이 수신할 데이터 준비 완료
+        } // 입장 정보 검사 끝
+
+        public static bool TryEnter(SessionData session) // 완료된 스테이지 사본을 정식 Gameplay 씬으로 넘김
+        { // 씬 입장 요청 시작
+            if (session == null || !GameServices.IsReady || GameServices.Scenes.IsLoading || GameServices.Game.HasPendingSession) return false; // 진행 중인 전환과 중복 요청 차단
+            GameServices.Game.SetPendingSession(session); // Gameplay의 일회 수신 슬롯에 세션 넣기
+            if (GameServices.Scenes.Load(SceneNames.Gameplay)) return true; // 정식 Gameplay 씬 로딩 요청
+            GameServices.Game.TakePendingSession(); // 요청 실패 시 사용하지 않은 세션 정리
+            return false; // 현재 허브에서 다시 요청할 수 있도록 상태 복원
+        } // 씬 입장 요청 끝
+    } // 입장 처리 끝
+} // 스테이지 입장 영역 끝

@@ -6,7 +6,7 @@ namespace ProjectP.EditorTools
 {
     /// <summary>
     /// 전체 조립 메뉴. 순서대로 실행한다:
-    /// TMP 준비 → UI 그래픽 생성 → 퍼즐 데이터 → 00_Boot → 01_Title → 03_Gameplay → Dev_PuzzleTest → Dev_BattleTest.
+    /// TMP 준비 → UI 그래픽 생성 → 퍼즐 데이터 → 00_Boot → 01_Title → 02_MainHub → 03_Gameplay → Dev_PuzzleTest → Dev_BattleTest.
     ///
     /// 배치 모드 실행:
     /// Unity.exe -batchmode -projectPath . -executeMethod ProjectP.EditorTools.ProjectSetupMenu.BuildAllBatch
@@ -35,12 +35,13 @@ namespace ProjectP.EditorTools
                 var ui = UIFactory.Load();
                 BootUIBuilder.Build(ui);
                 TitleUIBuilder.Build(ui);
+                MainHubUIBuilder.Build(ui); // 정식 허브에서 프로토타입 스테이지 입장 구성
                 GameplayUIBuilder.Build(ui); // 정식 Gameplay의 공통 HUD와 상태별 패널
                 PuzzleTestBuilder.Build(ui);
                 BattleTestBuilder.Build(ui); // 적 데이터 검증용 전투 화면 조립
 
                 Debug.Log("[ProjectSetupMenu] Build All 완료");
-                Notify(interactive, "완료했습니다.\nUI 그래픽 · 퍼즐 데이터 · 00_Boot · 01_Title · 03_Gameplay · Dev_PuzzleTest · Dev_BattleTest"); // 정식 Gameplay와 개발 씬 조립 결과 안내
+                Notify(interactive, "완료했습니다.\nUI 그래픽 · 퍼즐 데이터 · 00_Boot · 01_Title · 02_MainHub · 03_Gameplay · Dev_PuzzleTest · Dev_BattleTest"); // 허브와 정식 Gameplay·개발 씬 조립 결과 안내
                 return true;
             }
             catch (OperationCanceledException e)

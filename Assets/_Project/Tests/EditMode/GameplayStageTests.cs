@@ -50,18 +50,27 @@ namespace ProjectP.Tests.EditMode // 스테이지 화면 검증 영역
             var deadline = Time.realtimeSinceStartup + 20f; // 씬 초기화 제한
             while ((!GameServices.IsReady || GameServices.Scenes.IsLoading || SceneManager.GetActiveScene().name != SceneNames.Title) && Time.realtimeSinceStartup < deadline) yield return null; // 타이틀의 정상 서비스 대기
             Assert.IsTrue(GameServices.IsReady); // 씬 이동에 필요한 전역 서비스 준비
-            var session = SampleSession(); // MainHub에서 넘길 때와 같은 진입 데이터
-            session.stageId = "STAGE_PROTO_01"; // 에셋에 정의된 방 풀이 있는 실제 검증 스테이지
-            session.runSeed = 17; // 재현 가능한 검증용 맵 배치
-            session.party = TestParty(GameServices.Data.Database); // 실제 대표 스킬과 패시브가 있는 유효 편성
-            GameServices.Game.SetPendingSession(session); // 씬 간 전달 슬롯에 1회 등록
-            Assert.IsTrue(GameServices.Scenes.Load(SceneNames.Gameplay)); // 실제 Gameplay 씬 전환
+            var defaults = new SaveData(); // 실제 디스크에 저장하지 않는 테스트용 시작 진행 데이터
+            CharacterRoster.AddStartingCharacters(defaults, GameServices.Data.Database.Characters); // 프로토타입 입장에 사용할 저장 형식의 기본 보유 목록
+            GameServices.Save.Data.characters = defaults.characters; // 현재 테스트 인스턴스의 캐릭터 성장만 초기화
+            GameServices.Save.Data.unlockedCharacterIds = defaults.unlockedCharacterIds; // 현재 테스트 인스턴스의 해금 정보만 초기화
+            Assert.IsTrue(GameServices.Scenes.Load(SceneNames.MainHub)); // 저장 파일 변경 없이 정식 허브 진입
+            deadline = Time.realtimeSinceStartup + 20f; // 허브 진입 대기 제한
+            while ((SceneManager.GetActiveScene().name != SceneNames.MainHub || GameServices.Scenes.IsLoading) && Time.realtimeSinceStartup < deadline) yield return null; // 실제 MainHub 씬과 서비스 대기
+            yield return null; // 허브 입장 버튼 Start 초기화 프레임
+            var entry = GameObject.Find("PrototypeStageStart"); // 허브의 실제 프로토타입 입장 버튼
+            Assert.IsNotNull(entry, "정식 MainHub의 프로토타입 입장 버튼"); // 실제 시작 경로 확인
+            entry.GetComponent<Button>().onClick.Invoke(); // 대표 파티 검증과 세션 생성·전환 실행
             deadline = Time.realtimeSinceStartup + 20f; // Gameplay가 열릴 때까지 대기 제한
             while ((SceneManager.GetActiveScene().name != SceneNames.Gameplay || GameServices.Scenes.IsLoading) && Time.realtimeSinceStartup < deadline) yield return null; // 부트와 씬 전환 완료 대기
             yield return null; // 컨트롤러와 보드의 Start 초기화 프레임
             var hud = Object.FindFirstObjectByType<GameplayUIController>(); // 실제 조립된 Gameplay HUD
             Assert.IsNotNull(hud); // 테스트 전용 화면과 구분된 정식 씬 확인
-            Assert.AreSame(session, hud.Stage.Session); // 넘긴 정확한 세션을 씬이 취급
+            var session = hud.Stage.Session; // 실제 허브가 만든 스테이지 세션
+            Assert.AreEqual("STAGE_PROTO_01", session.stageId); // 선택한 테스트 스테이지의 식별자
+            Assert.AreEqual(3, session.party.passives.Count); // 실제로 편성한 패시브 캐릭터 수
+            Assert.That(session.mainCurrentHp, Is.GreaterThan(87)); // 편성 최대 체력으로 정상 진입
+            session.mainCurrentHp = 87; // 이 테스트에서 패배를 재현할 메인 진입 체력
             Assert.IsFalse(GameServices.Game.HasPendingSession); // 전역 매니저의 전달 슬롯 비우기
             var puzzle = Object.FindFirstObjectByType<PuzzleManager>(); // 실제 배치된 6×12 공통 보드
             Assert.IsNotNull(puzzle.Board); // 이동 상태에서도 보드 표시 유지
@@ -77,6 +86,8 @@ namespace ProjectP.Tests.EditMode // 스테이지 화면 검증 영역
             if (session.currentRoomIndex == session.map.goalRoomId) session.map.goalRoomId = 0; // 이 테스트는 목표 종료와 별개인 일반 전투 보상 확인
             Assert.IsTrue(GameObject.Find("GameplayBattle") != null); // 실제 전투 상황 패널 표시
             Assert.IsTrue(puzzle.CanAct); // 전투에서 실제 보석 입력 가능
+            Assert.AreEqual(6, puzzle.BaseActionPoints); // 첫 플레이에서 쓰는 기본 행동력
+            Assert.AreEqual(7, puzzle.ActionPointLimit); // 대표 파티의 시작 행동력 보너스 적용
             Assert.AreEqual(hud.Stage.Rooms.Current.enemyIds.Count, Object.FindObjectsByType<EnemyHudView>(FindObjectsSortMode.None).Length); // 방 데이터의 적 실제 배치
             var enemySlot = GameObject.Find($"EnemySlot{hud.Stage.Rooms.Current.enemyIds.Count}"); // 현재 방의 마지막 적 카드
             var enemyButton = enemySlot.GetComponent<Button>(); // 실제 공격 대상 클릭 영역
@@ -112,16 +123,11 @@ namespace ProjectP.Tests.EditMode // 스테이지 화면 검증 영역
             Assert.AreSame(boardView, GameObject.Find("Board")); // 새 보드 상태에도 화면 위치와 부품 유지
             Assert.AreSame(skills, GameObject.Find("GameplaySkills")); // 상태 전환 시 스킬 위치 유지
             Assert.AreEqual(sceneHandle, SceneManager.GetActiveScene().handle); // 씬 전환 없이 동일 인스턴스 유지
+            var next = hud.Stage.Rooms.Connections[0]; // 클리어한 빈 방에서 연결된 다음 방
+            GameObject.Find("GameplayMove1").GetComponent<Button>().onClick.Invoke(); // 보상 확인 후 다음 방으로 실제 이동
+            Assert.AreEqual(next, session.currentRoomIndex); // 선택한 연결 방으로 이동 완료
             yield return new ExitPlayMode(); // 실제 씬 검증 종료
         } // Gameplay 씬 검사 끝
-
-        private static PartySnapshot TestParty(GameDatabase database) // 정식 에셋으로 테스트할 유효 파티 생성
-        { // 대표 편성 검사 시작
-            var save = new SaveData(); // 테스트용 독립 저장 데이터
-            CharacterRoster.AddStartingCharacters(save, database.Characters); // 실제 시작 보유 캐릭터 등록
-            Assert.IsTrue(PartyFormation.TryCreateSnapshot(database, save, "CH001", new[] { "CH005", "CH009", "CH013" }, out var party, out _)); // 실제 스테이지가 사용하는 파티 검증
-            return party; // 테스트 씬에 넘길 사본
-        } // 대표 편성 검사 끝
 
         private static void WaitThroughEnemyTurns(StageManager stage) // 실제 턴 넘기기 버튼으로 패배까지 진행
         { // 적 공격을 받는 턴 진행 시작
