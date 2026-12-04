@@ -118,9 +118,14 @@ namespace ProjectP.Gameplay.Stage // Gameplay 공통 화면 영역
                 return; // 등록되지 않은 적을 전투에 넣지 않음
             } // 개별 적 정의 연결 끝
 
+            if (!Stage.TryBeginBoardAttempt(out var seed)) // 세션이 기록한 새 보드 시도 확인
+            { // 현재 조우를 열 수 없는 경우
+                battleError.text = "선택한 방의 전투 기록을 열 수 없습니다."; // 복원할 전투 기록 확인 안내
+                return; // 기록된 조우 없이 중복 전투 시작 방지
+            } // 현재 조우를 열 수 없는 경우 끝
             battleError.text = ""; // 새 전투 준비 성공 후 오류 표시 해제
             activeEnemies = entries; // HUD와 전투에 같은 적 순서 사용
-            battleManager.StartBattle(Stage.Session.party, entries, Stage.Session.mainCurrentHp); // 진입 체력과 새 보드로 적 조우 시작
+            battleManager.StartBattle(Stage.Session.party, entries, Stage.CurrentBattle.entryPlayerHp, seed); // 기록된 진입 체력과 새 보드로 조우 시작
         } // 전투 방 준비 끝
 
         private void OnBattleChanged() // 실제 턴·적 상태 표시와 종료 처리

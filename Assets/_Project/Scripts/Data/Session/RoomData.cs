@@ -34,4 +34,32 @@ namespace ProjectP.Data // 런타임 탐험 데이터 영역
         public bool IsBattle => roomType == RoomType.Battle || roomType == RoomType.EliteBattle || roomType == RoomType.Boss; // 적과 전투가 가능한 방 여부
         public RoomType VisibleType => isEmpty ? RoomType.Empty : roomType; // 이동 화면에 공개할 현재 방 유형
     } // 방 상태 데이터 끝
+
+    [Serializable] // 현재 조우의 진입과 완료 상태를 세션에 보관
+    public sealed class RoomBattleProgress // 같은 방에서도 조우마다 한 번 기록되는 전투
+    { // 전투 기록 시작
+        public int roomId; // 전투가 열린 방 번호
+        public int number; // 같은 방의 최초 및 재등장 전투 순번
+        public int entryPlayerHp; // 새 보드 재도전에 복원할 진입 체력
+        public int boardAttempts; // 같은 전투에서 연 보드의 수
+        public bool respawned; // 재등장 보상에 사용할 조우 분류
+        public bool cleared; // 실제로 승리해 빈 방으로 전환한 상태
+        public bool rewardClaimed; // 보상 지급 여부를 기록할 조우별 값
+    } // 전투 기록 끝
+
+    [Serializable] // 스테이지 진행 동안 방별 상점 방문 상태 보관
+    public sealed class RoomShopProgress // 상품 갱신과 구매를 같은 방에서 유지하는 상태
+    { // 상점 기록 시작
+        public int roomId; // 이 상품 목록을 가진 방 번호
+        public bool refreshUsed; // 이번 상점의 1회 갱신 사용 여부
+        public List<RoomShopOffer> offers = new List<RoomShopOffer>(); // 현재 상품 슬롯을 표시 순서로 보관
+    } // 상점 기록 끝
+
+    [Serializable] // 상점을 나갔다 와도 같은 상품과 가격 유지
+    public sealed class RoomShopOffer // 상점 슬롯 하나의 상품과 구매 기록
+    { // 상품 슬롯 데이터 시작
+        public string itemId; // 현재 슬롯에 배치된 상품 식별자
+        public int price; // 이 슬롯의 확정 가격
+        public bool purchased; // 구입해서 비활성화된 슬롯 여부
+    } // 상품 슬롯 데이터 끝
 } // 맵 데이터 끝

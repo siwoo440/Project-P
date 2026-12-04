@@ -22,6 +22,8 @@ namespace ProjectP.Data
         public GameplayStateType gameplayState; // 열린 Gameplay 상태의 세션 값
         public int runSeed = Guid.NewGuid().GetHashCode(); // 새 도전마다 한 번 만들고 세션에서 재현할 시드
         public StageMap map; // 미방문 방까지 포함한 생성 맵과 현재 방 상태
+        public List<RoomBattleProgress> battleRecords = new List<RoomBattleProgress>(); // 방·조우별 전투와 보상 처리 기록
+        public List<RoomShopProgress> shopStates = new List<RoomShopProgress>(); // 방별 상품 목록·구매·갱신 상태
 
         /// <summary>연결된 방의 후퇴와 재방문을 포함한 이동 기록. 기획서 3.1.2</summary>
         public List<int> visitedPath = new List<int>();

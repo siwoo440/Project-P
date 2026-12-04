@@ -11,9 +11,10 @@ namespace ProjectP.Gameplay.Room // 스테이지 방 이동 영역
         public RoomManager(SessionData session, StageData definition) // 기존 맵 또는 새 스테이지의 방 맵 준비
         { // 방 맵 초기화 시작
             this.session = session; // 같은 도전 세션의 방 데이터 사용
-            if (session.map == null && definition != null) // 이전에 배치하지 않은 새 시도인지 확인
+            session.visitedPath ??= new List<int>(); // 이전 세션의 비어 있는 이동 기록 초기화
+            if ((session.map?.rooms == null || session.map.rooms.Count == 0) && definition != null) // 이전에 유효한 맵이 만들어지지 않은 경우
             { // 첫 맵 생성 시작
-                session.map = StageMapGenerator.Generate(session.runSeed, definition.MinRoomCount, definition.MaxRoomCount, definition.RoomPool, definition.RespawnChance, definition.BossRoom); // 미방문 방까지 한 번 생성
+                session.map = StageMapGenerator.Generate(RunRandom.MapSeed(session.runSeed), definition.MinRoomCount, definition.MaxRoomCount, definition.RoomPool, definition.RespawnChance, definition.BossRoom); // 미방문 방까지 한 번 생성
                 session.currentRoomIndex = 0; // 새 스테이지의 입구 방
             } // 첫 맵 생성 끝
             if (Current != null && session.visitedPath.Count == 0) session.visitedPath.Add(session.currentRoomIndex); // 시작 방을 방문 기록에 포함
@@ -46,7 +47,7 @@ namespace ProjectP.Gameplay.Room // 스테이지 방 이동 영역
         private void RollRespawn(RoomData room) // 한 번의 빈 방 재입장에 한 번만 재등장 판정
         { // 재등장 판정 시작
             room.respawnRollCount++; // 동일한 방의 새 방문 시도 번호 저장
-            var seed = unchecked((session.runSeed * 486187739) ^ (room.roomId * 16777619) ^ (room.respawnRollCount * 31)); // 맵 생성과 독립적인 방·방문 시드
+            var seed = RunRandom.RespawnSeed(session.runSeed, room.roomId, room.respawnRollCount); // 맵과 보드에서 분리한 방 재등장 시드
             var respawned = new Random(seed).NextDouble() < session.map.respawnChance; // 설정 확률에 따른 이번 방문 결과
             room.isRespawnedBattle = respawned; // 재등장 전투 여부 기록
             room.isEmpty = !respawned; // 적이 나왔을 때 실제 전투 방 활성화
