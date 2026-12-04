@@ -47,6 +47,7 @@ namespace ProjectP.EditorTools // 정식 MainHub 화면 조립
             UIFactory.Place(status.rectTransform, new Vector2(375f, 62f), new Vector2(0f, -157f)); // 대표 파티 아래의 입장 피드백
 
             var characters = HubPanel(ui, root.transform, "HubCharactersPanel", "캐릭터"); // 보유 캐릭터의 관리 화면 영역
+            CharacterPanelBuilder.Build(ui, characters); // 게임 데이터로 보유 목록과 상세 화면 구성
             var growth = HubPanel(ui, root.transform, "HubGrowthPanel", "성장"); // 캐릭터 성장 화면 영역
             var overview = ui.Text("HubGrowthOverview", growth, "", 29f, ui.Theme.accent, FontStyles.Bold); // 성장에서 확인할 공용 재화
             UIFactory.Place(overview.rectTransform, new Vector2(680f, 48f), new Vector2(0f, 145f)); // 현재 성장 재화 표시

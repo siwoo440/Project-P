@@ -52,6 +52,9 @@ namespace ProjectP.Tests.EditMode // 스테이지 화면 검증 영역
             Assert.IsTrue(GameServices.IsReady); // 씬 이동에 필요한 전역 서비스 준비
             var defaults = new SaveData(); // 실제 디스크에 저장하지 않는 테스트용 시작 진행 데이터
             CharacterRoster.AddStartingCharacters(defaults, GameServices.Data.Database.Characters); // 프로토타입 입장에 사용할 저장 형식의 기본 보유 목록
+            var mage = defaults.characters.Find(character => character.characterId == "CH005"); // 상세 화면에서 확인할 마법형 캐릭터
+            mage.level = 4; // 기본 능력치와 다른 현재 능력치 검증용 레벨
+            mage.exp = 42; // 현재 경험치와 다음 레벨 요구량 검증
             GameServices.Save.Data.characters = defaults.characters; // 현재 테스트 인스턴스의 캐릭터 성장만 초기화
             GameServices.Save.Data.unlockedCharacterIds = defaults.unlockedCharacterIds; // 현재 테스트 인스턴스의 해금 정보만 초기화
             GameServices.Save.Data.permanentCurrency = 125; // 홈에서 확인할 성장 재화
@@ -144,6 +147,7 @@ namespace ProjectP.Tests.EditMode // 스테이지 화면 검증 영역
             var sceneHandle = SceneManager.GetActiveScene().handle; // 패널 전환 전 허브 씬 인스턴스
             GameObject.Find("HubNavCharacters").GetComponent<Button>().onClick.Invoke(); // 실제 캐릭터 메뉴 클릭
             Assert.IsTrue(GameObject.Find("HubCharactersPanel") != null); // 같은 허브의 캐릭터 내비게이션 표시
+            VerifyCharacterProfile(); // 실제 목록과 선택한 캐릭터의 상세 정보 검증
             Assert.IsFalse(home.activeSelf); // 홈 패널과 겹치지 않게 비활성
             GameObject.Find("HubNavGrowth").GetComponent<Button>().onClick.Invoke(); // 성장 메뉴 클릭
             Assert.IsTrue(GameObject.Find("HubGrowthPanel") != null); // 성장 패널 표시
@@ -155,6 +159,21 @@ namespace ProjectP.Tests.EditMode // 스테이지 화면 검증 영역
             Assert.AreSame(home, GameObject.Find("HubHomePanel")); // 이미 열었던 같은 홈 화면 유지
             Assert.AreEqual(sceneHandle, SceneManager.GetActiveScene().handle); // 패널 전환 중 같은 씬 유지
         } // 허브의 홈 상태 확인 끝
+
+        private static void VerifyCharacterProfile() // 정식 캐릭터 목록과 상세 패널 검사
+        { // 캐릭터 정보 검사 시작
+            var roster = GameObject.Find("CharacterRoster"); // 실제 캐릭터 화면의 목록
+            Assert.IsNotNull(roster, "정식 보유 캐릭터 목록"); // 캐릭터 패널 내부에 실제 자리 존재
+            Assert.AreEqual(16, roster.GetComponentsInChildren<Button>().Length); // 시작 보유 캐릭터 16명의 실제 조작 버튼
+            GameObject.Find("CharacterSlot05").GetComponent<Button>().onClick.Invoke(); // 마법형 캐릭터 선택
+            Assert.That(GameObject.Find("CharacterName").GetComponent<TMP_Text>().text, Does.Contain("CH005")); // 선택한 캐릭터 식별자 표시
+            Assert.AreSame(GameServices.Data.Database.GetGem(GemType.Magic).Icon, GameObject.Find("CharacterPreview").GetComponent<Image>().sprite); // 유형에 맞는 실제 프리뷰 이미지
+            Assert.That(GameObject.Find("CharacterGrowth").GetComponent<TMP_Text>().text, Does.Contain("42 / 175")); // 현재 성장 경험치와 필요량
+            Assert.That(GameObject.Find("CharacterStats").GetComponent<TMP_Text>().text, Does.Contain("122")); // 레벨을 적용한 마법 공격력
+            Assert.That(GameObject.Find("CharacterSkill").GetComponent<TMP_Text>().text, Does.Contain("SKILL_CH005_01")); // 실제 보유 대표 스킬
+            Assert.That(GameObject.Find("CharacterPassive").GetComponent<TMP_Text>().text, Does.Contain(GameServices.Data.Database.GetCharacter("CH005").Passive.Id)); // 고유 패시브의 실제 식별자
+            Assert.IsFalse(GameObject.Find("CharacterSetSkill").GetComponent<Button>().interactable); // 이미 지정된 대표 스킬의 중복 저장 방지
+        } // 캐릭터 정보 검사 끝
 
         private static void WaitThroughEnemyTurns(StageManager stage) // 실제 턴 넘기기 버튼으로 패배까지 진행
         { // 적 공격을 받는 턴 진행 시작

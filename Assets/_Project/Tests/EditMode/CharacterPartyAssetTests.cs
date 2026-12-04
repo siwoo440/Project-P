@@ -106,6 +106,51 @@ namespace ProjectP.Tests.EditMode // 캐릭터·파티 에셋 테스트
             yield break; // 무효 편성 검증 완료
         } // 무효 편성 테스트 끝
 
+        [UnityTest] // 원본을 수정하지 않는 대표 스킬 선택 검증
+        public IEnumerator CharacterProfile_PersistsOnlyOwnedSkillsIntoTheNextParty() // 캐릭터 변경 서비스와 편성 통합
+        { // 캐릭터 대표 스킬 검증 시작
+            var database = Object.Instantiate(LoadDatabase()); // 실제 카탈로그를 테스트용으로 복사
+            var original = database.GetCharacter("CH001"); // 저장 후보의 실제 대상 캐릭터
+            var character = Object.Instantiate(original); // 수정 대상에서 프로젝트 에셋 보호
+            var additional = Object.Instantiate(original.DefaultSkill); // 두 번째 보유 스킬을 테스트에서만 구성
+            try // 저장 검증 중 실패하더라도 복제본 정리
+            { // 복수 스킬의 소유 검증 시작
+                using var skillAsset = new SerializedObject(additional); // Unity에서 읽는 임시 스킬 정의
+                skillAsset.FindProperty("id").stringValue = "SKILL_CH001_TEST_02"; // 다른 스킬과 구분할 테스트 식별자
+                skillAsset.ApplyModifiedPropertiesWithoutUndo(); // 원본 이력 없이 복제본 적용
+                using var characterAsset = new SerializedObject(character); // 복사한 캐릭터의 보유 스킬 목록
+                var skills = characterAsset.FindProperty("skills"); // 실제 캐릭터의 스킬 배열
+                skills.arraySize = 2; // 두 개 중 하나를 선택하는 상황 준비
+                skills.GetArrayElementAtIndex(1).objectReferenceValue = additional; // 후보 스킬 연결
+                characterAsset.ApplyModifiedPropertiesWithoutUndo(); // 복사한 캐릭터의 스킬 등록
+                using var catalogAsset = new SerializedObject(database); // 실제 편성 경로를 위한 테스트 카탈로그
+                var index = Enumerable.Range(0, database.Characters.Count).Single(position => database.Characters[position] == original); // 복사본으로 바꿀 캐릭터 위치
+                catalogAsset.FindProperty("characters").GetArrayElementAtIndex(index).objectReferenceValue = character; // 편성에 같은 캐릭터 정의 제공
+                catalogAsset.ApplyModifiedPropertiesWithoutUndo(); // 원본과 독립된 카탈로그 확정
+                var save = NewSave(database); // 실제 규칙의 시작 캐릭터 진행 데이터
+                save.unlockedCharacterIds.Remove(character.Id); // 미보유 캐릭터 선택 상황
+                Assert.IsFalse(CharacterProfileService.TrySetRepresentative(save, character, additional.Id)); // 잠긴 캐릭터 변경 거부
+                save.unlockedCharacterIds.Add(character.Id); // 시작 캐릭터 보유 상태 복구
+                Assert.IsFalse(CharacterProfileService.TrySetRepresentative(save, character, "SKILL_CH005_01")); // 다른 캐릭터 스킬 등록 차단
+                var progress = CharacterProfileService.FindProgress(save, character.Id); // 원래 선택과 후보 검증
+                Assert.AreEqual(original.DefaultSkill.Id, progress.selectedSkillId); // 거부 후 대표 스킬 값 보존
+                Assert.IsTrue(CharacterProfileService.TrySetRepresentative(save, character, additional.Id)); // 실제 보유 스킬로 변경 허용
+                Assert.IsFalse(CharacterProfileService.TrySetRepresentative(save, character, additional.Id)); // 같은 스킬 재저장 차단
+                progress.skills.Single(skill => skill.skillId == additional.Id).enhanceLevel = 3; // 보유 기술의 성장 정보 반영
+                var restored = JsonUtility.FromJson<SaveData>(JsonUtility.ToJson(save)); // Unity 저장 파일과 같은 형식으로 왕복
+                Assert.IsTrue(PartyFormation.TryCreateSnapshot(database, restored, character.Id, new[] { "CH005", "CH009", "CH013" }, out var party, out var error), error.ToString()); // 새로운 대표 스킬을 포함한 파티 스냅샷
+                Assert.AreEqual((additional.Id, 3), (party.main.skillId, party.main.skillLevel)); // 변경한 스킬과 강화 단계를 새 전투에 전달
+                Assert.AreEqual(1, original.Skills.Count); // 실제 원본 캐릭터의 보유 스킬 유지
+            } // 복수 스킬의 소유 검증 끝
+            finally // 테스트에서 사용한 복제본만 정리
+            { // 테스트용 정의 해제 시작
+                Object.DestroyImmediate(database); // 테스트 카탈로그 제거
+                Object.DestroyImmediate(character); // 테스트 캐릭터 제거
+                Object.DestroyImmediate(additional); // 테스트 스킬 제거
+            } // 테스트용 정의 해제 끝
+            yield break; // 대표 스킬 검증 완료
+        } // 캐릭터 대표 스킬 검증 끝
+
         private static GameDatabase LoadDatabase() // 실제 에셋 조회 도우미
         { // 에셋 조회 시작
             var database = AssetDatabase.LoadAssetAtPath<GameDatabase>(DatabasePath); // Unity 에셋 파일 읽기

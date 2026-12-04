@@ -1,6 +1,5 @@
 using System; // 문자열과 입력 인수 검증
 using System.Collections.Generic; // 편성 슬롯과 중복 검사
-using System.Linq; // 저장된 성장과 소유 스킬 검색
 
 namespace ProjectP.Data // 파티 세션 데이터 영역
 { // 데이터 영역 시작
@@ -57,15 +56,13 @@ namespace ProjectP.Data // 파티 세션 데이터 영역
         { // 슬롯 검사 시작
             slot = null; // 실패 시 슬롯 사본 미반환
             var character = database.GetCharacter(id); // 읽기 전용 캐릭터 정의
-            if (character == null || save.unlockedCharacterIds?.Contains(id) != true) return PartyFormationError.CharacterUnavailable; // 보유 가능한 캐릭터인지 확인
-            var progress = save.characters?.FirstOrDefault(entry => entry != null && entry.characterId == id); // 저장된 캐릭터 성장 조회
+            if (!CharacterProfileService.IsOwned(save, character)) return PartyFormationError.CharacterUnavailable; // 보유 가능한 캐릭터인지 확인
+            var progress = CharacterProfileService.FindProgress(save, id); // 저장된 캐릭터 성장 조회
             if (progress == null || progress.level < 1 || progress.level > CharacterStats.MaxLevel) return PartyFormationError.InvalidProgress; // 레벨이 유효한지 확인
 
-            var skill = string.IsNullOrWhiteSpace(progress.selectedSkillId) ? character.DefaultSkill // 이전 저장의 기본 대표 스킬 복구
-                : character.Skills.FirstOrDefault(entry => entry != null && entry.Id == progress.selectedSkillId); // 실제로 소유한 대표 스킬 조회
+            var skill = CharacterProfileService.RepresentativeSkill(character, progress); // 실제 보유 대표 스킬과 이전 저장 처리
             if (skill == null) return PartyFormationError.InvalidRepresentativeSkill; // 소유하지 않은 대표 스킬 차단
-            var skillProgress = progress.skills?.FirstOrDefault(entry => entry != null && entry.skillId == skill.Id); // 선택 스킬의 강화 정보 조회
-            var skillLevel = skillProgress?.enhanceLevel ?? 1; // 강화 정보가 없는 이전 저장의 기본 레벨
+            var skillLevel = CharacterProfileService.SkillLevel(progress, skill.Id); // 선택 스킬의 저장된 강화 단계 조회
             if (skillLevel < 1 || skillLevel > SkillData.MaxEnhanceLevel) return PartyFormationError.InvalidProgress; // 스킬 강화 단계 검증
             var stats = character.BaseStats.AtLevel(character.GrowthPerLevel, progress.level); // 개인 레벨을 적용한 능력치 사본
 
