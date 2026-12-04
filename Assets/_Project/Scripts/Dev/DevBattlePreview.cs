@@ -104,17 +104,23 @@ namespace ProjectP.Dev // 개발용 화면 영역
             for (var i = 0; i < enemies.Length; i++) // 적의 체력과 행동 값 복사
             { // 적 초기값 구성 시작
                 var data = PrototypeAt(i); // 실제 적 에셋
-                enemies[i] = new BattleEnemySeed(data.BaseStats.MaxHp, data.BaseActionCount, data.ActionPattern.Count); // 전투 시작 값 사본
+                enemies[i] = new BattleEnemySeed(data.BaseStats, data.BaseActionCount, data.ActionPattern.Count); // 전투 시작 값 사본
             } // 적 초기값 구성 끝
 
-            battle = new BattleEncounter(targetStats.MaxHp, enemies, puzzle.MaxGemDelay, new System.Random(puzzle.Seed)); // 시드가 같은 경우 같은 자동 대상 선택
+            battle = new BattleEncounter(targetStats, enemies, puzzle.MaxGemDelay, new System.Random(puzzle.Seed)); // 시드가 같은 경우 같은 자동 대상 선택
             StartPlayerTurn(); // 새 전투에서 첫 플레이어 턴 시작
         } // 보드 생성 처리 끝
 
         private void StartPlayerTurn() // 전투 턴을 열고 보석 입력을 준비
         { // 새 플레이어 턴 시작
-            if (battle.StartPlayerTurn(step => { if (step == TurnStartStep.PrepareFever) puzzle.StartTurn(); })) Render(); // 상태와 쿨타임 단계 뒤 피버·입력 준비
+            battle.StartPlayerTurn(OpenPuzzleInput); // 시작 상태와 쿨타임 이후에 피버·입력 준비
+            Render(); // 상태 피해 결과와 시작 단계 표시
         } // 새 플레이어 턴 끝
+
+        private void OpenPuzzleInput(TurnStartStep step) // 턴 시작 처리 후 실제 보드 입력 개방
+        { // 보드 입력 열기 시작
+            if (step == TurnStartStep.PrepareFever) puzzle.StartTurn(); // 피버와 행동력을 준비한 뒤 보드 해제
+        } // 보드 입력 열기 끝
 
         private void SelectTarget(int index) // 클릭한 생존 적을 공격 대상으로 변경
         { // 대상 클릭 시작
@@ -167,7 +173,7 @@ namespace ProjectP.Dev // 개발용 화면 영역
                 if (battle.IsEnemyAlive(i)) battle.EnemyAction(i).TryCompleteAction(); // 준비된 적만 다음 행동 예고로 진행
             } // 적 예고 완료 끝
 
-            if (battle.Turns.CompleteEnemyPhase()) StartPlayerTurn(); // 적 단계 종료 후 다음 플레이어 턴
+            if (battle.FinishEnemyPhase()) StartPlayerTurn(); // 적 단계 수치 확정 후 다음 플레이어 턴
         } // 진행 버튼 처리 끝
 
         private void Render() // 현재 모드의 적 카드와 조작 상태 갱신
@@ -191,7 +197,7 @@ namespace ProjectP.Dev // 개발용 화면 영역
 
             waveLabel.text = battle == null ? $"적 배치  {previewStates.Length} / {BattleEncounter.MaxEnemyCount}" : $"턴 {battle.Turns.Number} · {PhaseLabel(battle.Turns.Phase)}"; // 배치 인원 또는 전투 진행 단계
             targetStatsLabel.text = battle == null ? $"예고 대상 · CH001 Lv.1   방어력 {targetStats.Defense}   저항력 {targetStats.Resistance}" // 단독 예고의 피해 계산 기준
-                : $"메인 CH001 · HP {battle.PlayerHp:0.##} / {battle.PlayerMaxHp}"; // 실제 전투의 메인 체력
+                : $"메인 CH001 · HP {battle.PlayerHp:0.##} / {battle.PlayerMaxHp} · 보호막 {battle.Player.Shield:0}"; // 메인 체력과 보호막
             advanceLabel.text = battle == null ? (HasReadyEnemy() ? "다음 예고 보기" : "카운트 -1") // 단독 예고 조작 이름
                 : phase == BattleTurnPhase.PlayerInput ? "턴 넘기기" : "다음 턴"; // 전투 모드 조작 이름
         } // 화면 다시 그리기 끝

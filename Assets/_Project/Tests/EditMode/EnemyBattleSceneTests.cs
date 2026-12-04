@@ -119,7 +119,7 @@ namespace ProjectP.Tests.EditMode // 적 에셋과 개발 씬 검증
             var lastSelected = cards[2].transform.Find("Border").GetComponent<Image>().color == accent; // 오른쪽 생존 적 선택 여부
             Assert.AreNotEqual(firstSelected, lastSelected); // 살아 있는 적 정확히 한 마리 선택
             var selected = firstSelected ? 0 : 2; // 자동 지정된 생존 적 순번
-            Assert.AreEqual(selected == 0 ? "HP 490 / 500" : "HP 440 / 450", Label(cards[selected], "HpLabel")); // 초과 피해 없이 후속 피해만 적용
+            Assert.AreEqual(selected == 0 ? "HP 491 / 500" : "HP 442 / 450", Label(cards[selected], "HpLabel")); // 초과 피해 없이 저항을 거친 후속 피해만 적용
 
             deadline = Time.realtimeSinceStartup + 10f; // 보석 낙하·보충 대기 제한
             while (puzzle.IsResolving && Time.realtimeSinceStartup < deadline) yield return null; // 실제 보충이 끝나는 프레임까지 대기

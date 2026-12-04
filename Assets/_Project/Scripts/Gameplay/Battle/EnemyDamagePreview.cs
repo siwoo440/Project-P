@@ -15,7 +15,7 @@ namespace ProjectP.Gameplay.Battle // 전투 예고 영역
                 SkillDamageType.Magic => (enemy.MagicAttack, defender.Resistance), // 마법 공격력과 저항력
                 _ => throw new ArgumentOutOfRangeException(nameof(damageType)) // 지원하지 않는 공격 유형
             }; // 유형 비교 끝
-            var damage = attack * (decimal)powerMultiplier * 100m / (100m + protection); // 대상의 방어 보정을 적용한 피해
+            var damage = BattleVitals.AfterDefense(attack * (decimal)powerMultiplier, protection); // 실제 피격과 같은 방어 보정
             return Math.Max(1m, damage); // 명중하는 공격의 최소 피해
         } // 피해 예고 끝
     } // 피해 계산 끝
