@@ -1,0 +1,123 @@
+using System.Collections; // Unity 테스트 반복자
+using System.Linq; // 보유 캐릭터와 능력치 검사
+using NUnit.Framework; // 데이터 검증
+using ProjectP.Data; // 캐릭터·스킬·저장 데이터
+using UnityEditor; // 실제 에셋 불러오기
+using UnityEngine; // 세션 직렬화 도구
+using UnityEngine.TestTools; // Unity 에디터 전용 검증
+
+namespace ProjectP.Tests.EditMode // 캐릭터·파티 에셋 테스트
+{ // 테스트 영역 시작
+    public class CharacterPartyAssetTests // 프로젝트 에셋을 사용하는 편성 검증
+    { // 에셋 테스트 시작
+        private const string DatabasePath = "Assets/_Project/Data/GameDatabase.asset"; // Boot에서 읽는 데이터베이스 경로
+
+        [UnityTest] // 실제 Unity 에셋 연결 검증
+        public IEnumerator Database_ContainsSixteenPlayableStarters() // 16명과 효과 정의 확인
+        { // 카탈로그 검증 시작
+            var database = LoadDatabase(); // 실제 개발 데이터베이스 읽기
+            var starters = database.Characters.Where(character => character.StartsUnlocked).ToArray(); // 시작 보유 캐릭터 조회
+
+            Assert.AreEqual(16, starters.Length); // 시작 캐릭터 수
+            CollectionAssert.AreEqual(new[] { 4, 4, 4, 4 }, starters.GroupBy(character => character.Archetype).Select(group => group.Count()).ToArray()); // 4개 유형의 인원수
+            Assert.AreEqual(16, starters.Select(character => character.Passive.Id).Distinct().Count()); // 고유 패시브의 중복 방지
+            Assert.AreEqual(16, starters.Select(character => character.DefaultSkill.Id).Distinct().Count()); // 대표 스킬의 중복 방지
+            foreach (var character in starters) // 보유 캐릭터별 필수 데이터 확인
+            { // 필수 데이터 순회 시작
+                Assert.AreSame(character, database.GetCharacter(character.Id)); // ID 조회와 실제 에셋 일치
+                Assert.AreEqual(1, character.Skills.Count); // 11일차 대표 스킬 하나
+                Assert.AreEqual($"SKILL_{character.Id}_01", character.DefaultSkill.Id); // 대표 스킬 ID 기준
+                Assert.AreEqual($"ANIM_SKILL_{character.Id}_01", character.DefaultSkill.AnimationKey); // 애니메이션 키 기준
+                Assert.AreEqual($"SFX_SKILL_{character.Id}_01", character.DefaultSkill.SoundKey); // 효과음 키 기준
+                Assert.IsNotEmpty(character.NameTextKey); // 캐릭터 이름의 Localization 키
+                Assert.That(character.BaseStats.MaxHp, Is.GreaterThan(0)); // 실제 배치 가능한 최대 체력
+                if (character.Archetype == CharacterArchetype.Physical) Assert.That(character.BaseStats.PhysicalAttack, Is.InRange(80, 120)); // 물리 공격형의 주 공격력
+                if (character.Archetype == CharacterArchetype.Magic) Assert.That(character.BaseStats.MagicAttack, Is.InRange(80, 120)); // 마법 공격형의 주 공격력
+            } // 필수 데이터 순회 끝
+
+            yield break; // 에셋 검증 완료
+        } // 카탈로그 검증 끝
+
+        [UnityTest] // 시작 캐릭터와 기존 저장 호환 검증
+        public IEnumerator StartingRoster_RepairsOldSaveWithoutResettingProgress() // 보유 목록 추가와 기존 진행 보존
+        { // 호환 테스트 시작
+            var database = LoadDatabase(); // 실제 시작 캐릭터 목록
+            var save = JsonUtility.FromJson<SaveData>("{\"saveVersion\":1,\"permanentCurrency\":250,\"characters\":[{\"characterId\":\"CH001\",\"level\":7,\"exp\":42}],\"unlockedCharacterIds\":[\"CH001\",\"LEGACY_UNLOCK\"]}"); // 이전 저장 예시
+            CharacterRoster.AddStartingCharacters(save, database.Characters); // 시작 캐릭터 보완
+            CharacterRoster.AddStartingCharacters(save, database.Characters); // 불러오기를 반복해 중복 확인
+
+            Assert.AreEqual(16, save.characters.Count); // 기존 성장 한 명과 보완된 열다섯 명
+            Assert.AreEqual(17, save.unlockedCharacterIds.Count); // 기존 해금과 시작 캐릭터 보존
+            Assert.Contains("LEGACY_UNLOCK", save.unlockedCharacterIds); // 기존 해금 기록 유지
+            Assert.AreEqual(250, save.permanentCurrency); // 기존 성장 재화 유지
+            Assert.AreEqual((7, 42), (save.characters[0].level, save.characters[0].exp)); // 기존 레벨과 경험치 유지
+            Assert.AreEqual(1, save.characters.Single(progress => progress.characterId == "CH016").level); // 누락된 시작 캐릭터의 기본 레벨
+            Assert.AreEqual("SKILL_CH016_01", save.characters.Single(progress => progress.characterId == "CH016").selectedSkillId); // 시작 대표 스킬 등록
+            Assert.AreEqual(1, save.characters.Single(progress => progress.characterId == "CH016").skills.Single().enhanceLevel); // 기본 강화 단계
+            yield break; // 저장 호환 검증 완료
+        } // 호환 테스트 끝
+
+        [UnityTest] // 파티와 세션 직렬화 검증
+        public IEnumerator PartySnapshot_CopiesStatsAndEnablesOnlyPassiveSlots() // 능력치 사본과 역할 확인
+        { // 편성 사본 테스트 시작
+            var database = LoadDatabase(); // 실제 캐릭터 목록
+            var save = NewSave(database); // 보유 작동이 적용된 새 시작 데이터
+            var progress = save.characters.Single(character => character.characterId == "CH005"); // 마법형 메인 성장 데이터
+            progress.level = 4; // 기본보다 높은 레벨의 검증 설정
+            progress.skills[0].enhanceLevel = 3; // 강화된 대표 스킬 검증
+
+            Assert.IsTrue(PartyFormation.TryCreateSnapshot(database, save, "CH005", new[] { "CH001", "CH013", "CH009" }, out var party, out var error), error.ToString()); // 마법형 메인과 3종 패시브
+            Assert.AreEqual("SKILL_CH005_01", party.main.skillId); // 메인 대표 스킬
+            Assert.AreEqual(3, party.main.skillLevel); // 대표 스킬 강화 단계
+            Assert.AreEqual(4, party.main.level); // 메인 캐릭터 레벨
+            Assert.AreEqual((972, 67, 122, 32, 46), (party.main.maxHp, party.main.physicalAttack, party.main.magicAttack, party.main.defense, party.main.resistance)); // CH005 레벨 4 검증용 수치
+            Assert.IsNull(party.main.passiveId); // 메인 고유 패시브 비활성
+            CollectionAssert.AreEqual(new[] { "CH001", "CH013", "CH009" }, party.passives.Select(slot => slot.characterId)); // 사용자가 고른 패시브 순서 유지
+            Assert.IsTrue(party.passives.All(slot => !string.IsNullOrEmpty(slot.passiveId) && !string.IsNullOrEmpty(slot.skillId))); // 패시브 3명의 스킬과 고유 패시브 제공
+
+            progress.level = 1; // 편성 후 저장 원본 수정
+            progress.skills[0].enhanceLevel = 1; // 편성 후 스킬 강화 원본 수정
+            var session = JsonUtility.FromJson<SessionData>(JsonUtility.ToJson(new SessionData { party = party, mainCurrentHp = party.main.maxHp })); // 실제 세션 저장 방식으로 사본 왕복
+            Assert.AreEqual(4, session.party.main.level); // 저장 성장 원본과 사본 분리
+            Assert.AreEqual(3, session.party.main.skillLevel); // 스킬 강화 원본과 사본 분리
+            Assert.AreEqual(972, session.mainCurrentHp); // 메인 최대 체력으로 초기화 가능한 세션
+            Assert.AreEqual(party.passives[2].passiveId, session.party.passives[2].passiveId); // 패시브 활성 키의 세션 보존
+            yield break; // 편성 사본 검증 완료
+        } // 편성 사본 테스트 끝
+
+        [UnityTest] // 잘못된 편성 거부 검증
+        public IEnumerator PartySnapshot_RejectsDuplicateUnownedAndOtherCharactersSkills() // 유효하지 않은 편성 차단
+        { // 무효 편성 테스트 시작
+            var database = LoadDatabase(); // 실제 캐릭터 목록
+            var save = NewSave(database); // 정상 시작 보유 상태
+            var passives = new[] { "CH005", "CH009", "CH013" }; // 기본 패시브 구성
+            Assert.IsFalse(PartyFormation.TryCreateSnapshot(database, save, "CH001", new[] { "CH005" }, out var partial, out var incomplete)); // 세 자리를 채우지 않은 편성 거부
+            Assert.IsNull(partial); // 부분 편성 사본 미반환
+            Assert.AreEqual(PartyFormationError.WrongPartySize, incomplete); // 슬롯 수 오류
+            Assert.IsFalse(PartyFormation.TryCreateSnapshot(database, save, "CH001", new[] { "CH001", "CH009", "CH013" }, out _, out var duplicate)); // 메인과 패시브에 같은 캐릭터 불가
+            Assert.AreEqual(PartyFormationError.DuplicateCharacter, duplicate); // 중복 오류
+            save.unlockedCharacterIds.Remove("CH013"); // 미해금 상태 구성
+            Assert.IsFalse(PartyFormation.TryCreateSnapshot(database, save, "CH001", passives, out _, out var locked)); // 미해금 캐릭터 사용 거부
+            Assert.AreEqual(PartyFormationError.CharacterUnavailable, locked); // 보유 여부 오류
+            save.unlockedCharacterIds.Add("CH013"); // 정상 해금 상태 복원
+            save.characters.Single(progress => progress.characterId == "CH001").selectedSkillId = "SKILL_CH005_01"; // 다른 캐릭터의 대표 스킬 설정
+            Assert.IsFalse(PartyFormation.TryCreateSnapshot(database, save, "CH001", passives, out _, out var foreignSkill)); // 타인의 스킬 선택 거부
+            Assert.AreEqual(PartyFormationError.InvalidRepresentativeSkill, foreignSkill); // 대표 스킬 소유권 오류
+            yield break; // 무효 편성 검증 완료
+        } // 무효 편성 테스트 끝
+
+        private static GameDatabase LoadDatabase() // 실제 에셋 조회 도우미
+        { // 에셋 조회 시작
+            var database = AssetDatabase.LoadAssetAtPath<GameDatabase>(DatabasePath); // Unity 에셋 파일 읽기
+            Assert.IsNotNull(database); // 실제 프로젝트 에셋 존재 확인
+            return database; // 검사할 데이터베이스 반환
+        } // 에셋 조회 끝
+
+        private static SaveData NewSave(GameDatabase database) // 파일 쓰기 없는 시작 저장 데이터 준비
+        { // 테스트 저장 준비 시작
+            var save = new SaveData(); // 빈 저장 데이터 생성
+            CharacterRoster.AddStartingCharacters(save, database.Characters); // 실제 시작 캐릭터 초기화
+            return save; // 편성에 사용할 데이터 반환
+        } // 테스트 저장 준비 끝
+    } // 에셋 테스트 끝
+} // 테스트 영역 끝

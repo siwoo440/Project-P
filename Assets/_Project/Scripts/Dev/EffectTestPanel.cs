@@ -1,5 +1,6 @@
 using System;
 using System.Collections;
+using ProjectP.Core; // Boot에서 읽은 캐릭터 데이터 접근
 using ProjectP.Data;
 using ProjectP.Gameplay.Battle;
 using ProjectP.Gameplay.Puzzle;
@@ -23,17 +24,15 @@ namespace ProjectP.Dev
     {
         private const int StatStep = 1;
         private const int HurtAmount = 20;
+        private const decimal StartHealthRatio = 0.60m; // 회복 효과 검증용 시작 체력 비율
         private const float NormalFloatSize = 34f;
         private const float BigFloatSize = 44f;
+        private const string PrototypeMainId = "CH001"; // 검증용 메인 캐릭터
+        private static readonly string[] PrototypePassiveIds = { "CH005", "CH009", "CH013" }; // 유형을 나눠 검증하는 패시브 세 명
 
         [SerializeField] private PuzzleManager puzzle;
 
-        [Header("메인 캐릭터 — 임시 스탯 (11일차 캐릭터 데이터 전까지)")]
-        [SerializeField] private int physicalAttack = 10;
-        [SerializeField] private int magicAttack = 10;
-        [SerializeField] private int mainMaxHp = 100;
-        [Tooltip("회복 효과가 보이도록 최대보다 낮게 시작한다.")]
-        [SerializeField] private int mainStartHp = 60;
+        [Header("메인 캐릭터 — 편성 데이터와 테스트용 조절")] // 스탯 출처와 조절 대상 표시
         [SerializeField] private RectTransform mainHpFill;
         [SerializeField] private TMP_Text mainHpText;
         [SerializeField] private RectTransform mainFloatAnchor;
@@ -66,6 +65,7 @@ namespace ProjectP.Dev
         [SerializeField] private float eventInterval = 0.12f;
 
         private int[] stats;
+        private int mainMaxHp; // 편성 사본에서 읽은 메인 최대 체력
         private decimal mainHp; // 경로 중 소수점까지 유지하는 메인 HP
         private decimal[] dummyHp; // 처치 판정 전 소수점을 보존하는 적 HP
         private int[] dummyCount;
@@ -88,8 +88,19 @@ namespace ProjectP.Dev
 
         private void Start()
         {
-            stats = new[] { physicalAttack, magicAttack, mainMaxHp }; // 최대 체력을 회복 계산 스탯으로 사용
-            mainHp = mainStartHp;
+            var database = GameServices.Data.Database; // 실제 게임이 읽는 캐릭터 에셋
+            var testSave = new SaveData(); // 사용자 진행 파일과 분리한 검증용 저장 값
+            CharacterRoster.AddStartingCharacters(testSave, database.Characters); // 새 게임과 같은 시작 보유 초기화
+            if (!PartyFormation.TryCreateSnapshot(database, testSave, PrototypeMainId, PrototypePassiveIds, out var party, out var error)) // 실제 편성 검증을 거친 대표 파티
+            { // 편성 오류 처리 시작
+                Debug.LogError($"[EffectTestPanel] 개발용 파티 편성 실패: {error}"); // 실패한 검증 항목 안내
+                enabled = false; // 확인할 데이터가 없을 때 효과 패널 중단
+                return; // 잘못된 능력치 초기화 방지
+            } // 편성 오류 처리 끝
+
+            var main = party.main; // 편성에서 복사된 메인 캐릭터 스탯
+            stats = new[] { main.physicalAttack, main.magicAttack, main.maxHp }; // 보석 효과 계산에 메인 능력치 전달
+            mainHp = Math.Max(1, Math.Floor(main.maxHp * StartHealthRatio)); // 회복 확인용 초기 현재 체력
 
             dummyHp = new decimal[DummyCount]; // 적 HP의 소수점 보존
             dummyCount = new int[DummyCount];
@@ -118,7 +129,6 @@ namespace ProjectP.Dev
             reviveButton.onClick.AddListener(ReviveAll);
 
             PushStats();
-            Refresh();
         }
 
         private int BaseCount(int index) => dummyActionCounts.Length > 0 ? dummyActionCounts[index % dummyActionCounts.Length] : 3;

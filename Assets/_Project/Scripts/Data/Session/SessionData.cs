@@ -62,13 +62,17 @@ namespace ProjectP.Data
 
         /// <summary>편성 시 선택한 대표 스킬 1개. 기획서 6.5</summary>
         public string skillId;
+        public int skillLevel; // 스테이지 입장 시 선택한 대표 스킬의 강화 레벨
+        public string passiveId; // 패시브 슬롯에서 활성화한 고유 효과 ID
 
         public int level;
 
         public int maxHp;
         public int physicalAttack;
         public int magicAttack;
-        public int healPower;
+        public int defense; // 편성 확정 시 방어력 사본
+        public int resistance; // 편성 확정 시 저항력 사본
+        public int healPower; // 이전 저장 포맷 호환 필드
     }
 
     /// <summary>스테이지 임시 강화 1건. 기획서 8.4</summary>

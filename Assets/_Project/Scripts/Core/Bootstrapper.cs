@@ -45,7 +45,7 @@ namespace ProjectP.Core
 
                 Report(0.35f, "저장 데이터 확인");
                 var save = servicesRoot.AddComponent<SaveManager>();
-                save.Initialize();
+                save.Initialize(database); // 읽기 전용 캐릭터 데이터로 시작 보유 복원
 
                 Report(0.6f, "사운드 준비"); // 설정의 볼륨을 쓰므로 SaveManager 다음이다.
                 var audio = servicesRoot.AddComponent<AudioManager>();

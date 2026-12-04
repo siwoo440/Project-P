@@ -29,6 +29,7 @@ namespace ProjectP.Tests.EditMode // Unity 퍼즐 통합 검증
             Assert.IsNotNull(puzzle); // 개발 퍼즐 컴포넌트 표시 확인
             Assert.IsNotNull(puzzle.Board); // 보드 초기화 확인
             Assert.IsNotNull(Object.FindFirstObjectByType<FeverGaugeView>()); // 피버 HUD가 조립된 씬 확인
+            Assert.AreEqual((108, 48, 1040), (puzzle.Stats.PhysicalAttack, puzzle.Stats.MagicAttack, puzzle.Stats.MaxHealth)); // 시작 편성 CH001의 실제 보석 계산 스탯 확인
             puzzle.AutoNextTurn = false; // 플레이어 턴 수동 진행
             Canvas.ForceUpdateCanvases(); // 포인터 변환에 필요한 화면 배치 갱신
             var input = Object.FindFirstObjectByType<BoardInput>(); // 실제 씬의 보드 입력 참조

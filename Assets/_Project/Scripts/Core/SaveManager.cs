@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic; // 시작 캐릭터 원본 목록
 using System.IO;
 using ProjectP.Data;
 using UnityEngine;
@@ -21,6 +22,7 @@ namespace ProjectP.Core
 
         private string savePath;
         private string settingsPath;
+        private IReadOnlyList<CharacterData> characters; // 새 저장 생성에 사용하는 캐릭터 정의
 
         /// <summary>현재 게임 진행 데이터. 저장 파일이 없으면 새 SaveData다.</summary>
         public SaveData Data { get; private set; }
@@ -30,7 +32,7 @@ namespace ProjectP.Core
         /// <summary>디스크에 저장 파일이 있는지 여부. 타이틀의 이어하기 버튼 활성 판정에 쓴다. 기획서 12.3</summary>
         public bool HasSaveFile => File.Exists(savePath);
 
-        public void Initialize()
+        public void Initialize(GameDatabase database) // 저장 경로와 시작 보유 목록 초기화
         {
             savePath = Path.Combine(Application.persistentDataPath, SaveFileName);
             settingsPath = Path.Combine(Application.persistentDataPath, SettingsFileName);
@@ -43,6 +45,8 @@ namespace ProjectP.Core
             }
 
             Data = Load<SaveData>(savePath) ?? new SaveData();
+            characters = database.Characters; // 시작 캐릭터를 읽을 정적 데이터 참조
+            CharacterRoster.AddStartingCharacters(Data, characters); // 이전 저장에 없는 시작 보유 정보 보완
         }
 
         /// <summary>현재 게임 진행 데이터를 디스크에 쓴다.</summary>
@@ -54,6 +58,7 @@ namespace ProjectP.Core
         public void CreateNewSave()
         {
             Data = new SaveData();
+            CharacterRoster.AddStartingCharacters(Data, characters); // 새 게임의 캐릭터와 대표 스킬 초기 등록
             Save();
         }
 

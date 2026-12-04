@@ -19,3 +19,20 @@ MonoBehaviour:
   - {fileID: 11400000, guid: 8f2df785506c4bf4e916b3f0dd3e3b1c, type: 2}
   - {fileID: 11400000, guid: 8d37c0ed8f8c094499cee8069e8d1732, type: 2}
   - {fileID: 11400000, guid: 227e26c1b489c0042970821b1fd0196e, type: 2}
+  characters:
+  - {fileID: 11400000, guid: 2bff6d7371ba404eb2be6c5754f5ec71, type: 2}
+  - {fileID: 11400000, guid: 6698f532014ab77d07fc9ab57c3a65f6, type: 2}
+  - {fileID: 11400000, guid: 526fb51bb13abe7ecbc4125bd44b67f8, type: 2}
+  - {fileID: 11400000, guid: 0807ea700772677609d6587c6020b76f, type: 2}
+  - {fileID: 11400000, guid: a84f2e0bb821717cbbc7a00ee6a8641f, type: 2}
+  - {fileID: 11400000, guid: 76b9d6e5d1175ed5328ee5931bb8cf71, type: 2}
+  - {fileID: 11400000, guid: 29f40966269b6dda92e8cf9e127ba700, type: 2}
+  - {fileID: 11400000, guid: 556af9a8680c037e3c26725ffff8b8c9, type: 2}
+  - {fileID: 11400000, guid: f32176f678519f45c24363c2eb7724bd, type: 2}
+  - {fileID: 11400000, guid: 85feb2cbd3d98dc71a667806b1f7ddf3, type: 2}
+  - {fileID: 11400000, guid: dad2f1f341622a5619b99182391a2df4, type: 2}
+  - {fileID: 11400000, guid: 7f0a6ba39eb3bc0ae2aff0420db0546a, type: 2}
+  - {fileID: 11400000, guid: dcaaba676f6627c2c6ab1ec625aae815, type: 2}
+  - {fileID: 11400000, guid: 4fd29aae5e45af8ab9aff6426734f24a, type: 2}
+  - {fileID: 11400000, guid: 0084284694e86ededd4c276d805c9fac, type: 2}
+  - {fileID: 11400000, guid: 448ef214ad2df1472de1eabf9b5dc524, type: 2}

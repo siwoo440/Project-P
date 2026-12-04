@@ -1,0 +1,36 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 68d792a15dd2ab8dbf848c6a3f68f440, type: 3}
+  m_Name: Character_CH008
+  m_EditorClassIdentifier: ProjectP.Runtime::ProjectP.Data.CharacterData
+  id: CH008
+  archetype: 1
+  startsUnlocked: 1
+  baseStats:
+    maxHp: 1130
+    physicalAttack: 73
+    magicAttack: 87
+    defense: 38
+    resistance: 46
+  growthPerLevel:
+    maxHp: 30
+    physicalAttack: 3
+    magicAttack: 3
+    defense: 3
+    resistance: 3
+  skills:
+  - {fileID: 11400000, guid: 6bb4356fd02faa3d94f16e39b0473b4b, type: 2}
+  passive:
+    id: PASSIVE_CH008_01
+    trigger: 0
+    effectKind: 5
+    amount: 0.1
