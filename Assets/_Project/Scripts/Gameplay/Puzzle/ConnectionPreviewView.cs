@@ -44,7 +44,6 @@ namespace ProjectP.Gameplay.Puzzle
         {
             puzzle.ConnectionChanged += OnChanged;
             puzzle.ConnectionConfirmed += OnEnded;
-            puzzle.ConnectionWasted += OnEnded;
             puzzle.ConnectionCanceled += ShowIdle;
             puzzle.BoardChanged += OnBoardChanged;
             ShowIdle();
@@ -54,7 +53,6 @@ namespace ProjectP.Gameplay.Puzzle
         {
             puzzle.ConnectionChanged -= OnChanged;
             puzzle.ConnectionConfirmed -= OnEnded;
-            puzzle.ConnectionWasted -= OnEnded;
             puzzle.ConnectionCanceled -= ShowIdle;
             puzzle.BoardChanged -= OnBoardChanged;
         }
@@ -90,23 +88,14 @@ namespace ProjectP.Gameplay.Puzzle
 
             ShowGem(gem, isSpecial);
 
-            if (isSpecial)
-            {
-                SetText(multiplierText, "특수", bonusColor);
-                chainText.text = $"{name} 특수 보석";
-                nextText.text = SpecialDescription(type, chain);
-            }
-            else
-            {
-                var run = RunLengthAtEnd(positions);
-                var multiplier = preview.ChainMultipliers[positions.Count - 1];
-                SetText(multiplierText, $"×{multiplier:0.0}", run >= chain.ComboLength ? comboColor : multiplier > 1.001f ? bonusColor : baseColor);
-                chainText.text = run >= 2 ? $"{name} {run}연속" : $"{name} 1개";
-                nextText.text = NextHint(name, type, run, chain, positions.Count >= puzzle.ActionPointLimit);
-            }
+            var run = RunLengthAtEnd(positions); // 강화 보석을 포함한 현재 연속 수
+            var multiplier = preview.ChainMultipliers[positions.Count - 1]; // 마지막 보석의 연속 배율
+            SetText(multiplierText, $"×{multiplier:0.0}", run >= chain.ComboLength ? comboColor : isSpecial || multiplier > 1.001f ? bonusColor : baseColor); // 마지막 보석 배율과 강조색
+            chainText.text = $"{name}{(isSpecial ? " 강화" : "")} {(run >= 2 ? $"{run}연속" : "1개")}"; // 마지막 보석 유형과 연속 수
+            nextText.text = isSpecial && run == 1 ? SpecialDescription(type, chain) : NextHint(name, type, run, chain, positions.Count >= puzzle.ActionPointLimit); // 강화 효과 또는 다음 연결 안내
 
-            damageText.text = preview.TotalDamage.ToString();
-            healText.text = preview.Heal.ToString();
+            damageText.text = preview.TotalDamage.ToString("0.##"); // 합산 피해의 소수점 표시
+            healText.text = preview.Heal.ToString("0.##"); // 합산 회복의 소수점 표시
             delayText.text = $"+{preview.Delay}";
             actionPointText.text = $"+{preview.NextTurnActionPoints}";
             bonusText.text = BonusLine(preview);
@@ -127,7 +116,7 @@ namespace ProjectP.Gameplay.Puzzle
             text.color = color;
         }
 
-        /// <summary>경로 끝에서 거꾸로 센, 같은 종류 일반 보석이 이어진 개수.</summary>
+        /// <summary>경로 끝부터 연결된 같은 종류 보석 수.</summary>
         private int RunLengthAtEnd(IReadOnlyList<BoardPosition> positions)
         {
             var board = puzzle.Board;
@@ -135,7 +124,7 @@ namespace ProjectP.Gameplay.Puzzle
             var run = 0;
             for (var i = positions.Count - 1; i >= 0; i--)
             {
-                if (board.IsSpecial(positions[i]) || board[positions[i]] != board[last]) break;
+                if (board[positions[i]] != board[last]) break; // 보석 종류가 바뀔 때 연속 종료
                 run++;
             }
 
@@ -194,7 +183,7 @@ namespace ProjectP.Gameplay.Puzzle
             {
                 case GemType.Physical: return $"한 적에게 물리 ×{power:0.#}";
                 case GemType.Magic: return $"모든 적에게 마법 ×{power:0.#}";
-                case GemType.Heal: return $"회복력 ×{power:0.#} 회복";
+                case GemType.Heal: return $"기본 회복 ×{power:0.#}"; // 강화 회복 기준 안내
                 case GemType.Chaos: return $"모든 적 행동 +{power:0}";
                 case GemType.Balance: return $"다음 턴 행동력 +{power:0}";
                 default: return "효과 없음";

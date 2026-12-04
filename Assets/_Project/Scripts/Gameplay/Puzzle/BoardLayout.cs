@@ -28,6 +28,8 @@ namespace ProjectP.Gameplay.Puzzle
         public float Width => Columns * Pitch - Spacing;
         public float Height => Rows * Pitch - Spacing;
 
+        public bool ContainsPoint(float x, float y) => Math.Abs(x) <= Width / 2f && Math.Abs(y) <= Height / 2f; // 칸 사이를 포함한 보드 경계
+
         public (float x, float y) CellCenter(BoardPosition position) =>
             (position.Column * Pitch + CellSize / 2f - Width / 2f,
              position.Row * Pitch + CellSize / 2f - Height / 2f);

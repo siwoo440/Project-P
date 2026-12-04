@@ -38,6 +38,7 @@ namespace ProjectP.Dev
 
         private readonly LinkedList<string> log = new LinkedList<string>();
         private string pendingPath;
+        private TMP_Text nextTurnLabel; // 턴 넘기기와 다음 턴 버튼 문구
 
         private void OnEnable()
         {
@@ -46,7 +47,7 @@ namespace ProjectP.Dev
             puzzle.ConnectionChanged += OnConnectionChanged;
             puzzle.ConnectionConfirmed += OnConnectionConfirmed;
             puzzle.EffectsResolved += OnEffectsResolved;
-            puzzle.ConnectionWasted += OnConnectionWasted;
+            puzzle.TurnPassed += OnTurnPassed; // 턴 넘기기 로그 연결
             puzzle.ConnectionCanceled += OnConnectionCanceled;
         }
 
@@ -57,7 +58,7 @@ namespace ProjectP.Dev
             puzzle.TurnStateChanged -= RefreshTurn;
             puzzle.ConnectionChanged -= OnConnectionChanged;
             puzzle.ConnectionConfirmed -= OnConnectionConfirmed;
-            puzzle.ConnectionWasted -= OnConnectionWasted;
+            puzzle.TurnPassed -= OnTurnPassed; // 턴 넘기기 로그 연결 해제
             puzzle.ConnectionCanceled -= OnConnectionCanceled;
         }
 
@@ -67,7 +68,8 @@ namespace ProjectP.Dev
             seedButton.onClick.AddListener(RegenerateWithInputSeed);
             seedInput.onSubmit.AddListener(_ => RegenerateWithInputSeed());
 
-            nextTurnButton.onClick.AddListener(puzzle.StartTurn);
+            nextTurnLabel = nextTurnButton.GetComponentInChildren<TMP_Text>(); // 기존 버튼 글자 참조
+            nextTurnButton.onClick.AddListener(OnTurnButtonClicked); // 턴 상태에 맞는 버튼 동작
             autoTurnToggle.onValueChanged.AddListener(isOn => puzzle.AutoNextTurn = isOn);
             actionPointMinusButton.onClick.AddListener(() => puzzle.SetBaseActionPoints(puzzle.BaseActionPoints - 1));
             actionPointPlusButton.onClick.AddListener(() => puzzle.SetBaseActionPoints(puzzle.BaseActionPoints + 1));
@@ -105,7 +107,8 @@ namespace ProjectP.Dev
 
             actionPointBaseText.text = puzzle.BaseActionPoints.ToString();
             actionPointMinusButton.interactable = puzzle.BaseActionPoints > 1;
-            nextTurnButton.interactable = !puzzle.CanAct && !puzzle.IsResolving;
+            nextTurnButton.interactable = puzzle.TurnNumber > 0 && !puzzle.IsResolving; // 보드 정리 중에는 버튼 잠금
+            if (nextTurnLabel != null) nextTurnLabel.text = puzzle.CanAct ? "턴 넘기기" : "다음 턴"; // 행동 가능 여부에 맞는 안내
             autoTurnToggle.SetIsOnWithoutNotify(puzzle.AutoNextTurn);
         }
 
@@ -124,9 +127,9 @@ namespace ProjectP.Dev
         private void OnEffectsResolved(EffectSummary summary)
         {
             var parts = new List<string>();
-            if (summary.TotalDamage > 0) parts.Add($"<color=#FF6E6E>피해 {summary.TotalDamage}</color>");
-            if (summary.Heal > 0) parts.Add($"<color=#50DC96>회복 {summary.Heal}</color>");
-            if (summary.Delay > 0) parts.Add($"<color=#B496FF>지연+{summary.Delay}</color>");
+            if (summary.TotalDamage > 0) parts.Add($"<color=#FF6E6E>피해 {summary.TotalDamage:0.##}</color>"); // 소수점 피해 로그
+            if (summary.Heal > 0) parts.Add($"<color=#50DC96>회복 {summary.Heal:0.##}</color>"); // 소수점 회복 로그
+            if (summary.Delay > 0) parts.Add($"<color=#B496FF>지연 요청+{summary.Delay}</color>"); // 대상 상한 적용 전 요청량
             if (summary.NextTurnActionPoints > 0) parts.Add($"<color=#4FC3F7>행동력+{summary.NextTurnActionPoints}</color>");
             if (summary.ComboCount > 0) parts.Add($"<color=#F2C14E>연속 강화 {summary.ComboCount}</color>");
             if (summary.CreatedSpecial.HasValue) parts.Add("<color=#F2C14E>특수 생성</color>");
@@ -135,10 +138,16 @@ namespace ProjectP.Dev
             pendingPath = null;
         }
 
-        private void OnConnectionWasted(IReadOnlyList<BoardPosition> positions)
+        private void OnTurnButtonClicked() // 개발 화면의 턴 버튼 입력
+        { // 버튼 처리 시작
+            if (puzzle.CanAct) puzzle.PassTurn(); // 플레이어의 행동을 건너뛰기
+            else puzzle.StartTurn(); // 수동 대기 상태에서 다음 턴 시작
+        } // 버튼 처리 끝
+
+        private void OnTurnPassed() // 턴 넘기기 결과 기록
         {
             connectionStatusText.text = IdleStatus;
-            AddLog($"{Describe(positions)}  <color=#E5484D>{positions.Count}개 · 턴 소모</color>");
+            AddLog("턴 넘기기"); // 보석 사용 없는 행동 로그
         }
 
         private void AddLog(string entry)

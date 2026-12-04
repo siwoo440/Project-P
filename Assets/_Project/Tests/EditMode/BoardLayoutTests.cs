@@ -6,6 +6,18 @@ namespace ProjectP.Tests.EditMode
     /// <summary>보드 배치·마우스 판정 자동 테스트. 칸 92 + 간격 4 (Dev_PuzzleTest와 같은 값).</summary>
     public class BoardLayoutTests
     {
+        [Test] // 놓기 판정 영역 테스트
+        public void ReleaseArea_IncludesGapsButExcludesAllFourSides() // 보드 경계와 칸 사이 간격 확인
+        { // 경계 테스트 시작
+            var layout = new BoardLayout(2, 2, 90f, 4f); // 가운데 간격이 있는 배치
+            Assert.IsTrue(layout.ContainsPoint(0f, 0f)); // 네 칸 사이도 보드 안
+            Assert.IsTrue(layout.ContainsPoint(92f, -92f)); // 정확한 경계 포함
+            Assert.IsFalse(layout.ContainsPoint(-93f, 0f)); // 왼쪽 바깥 취소
+            Assert.IsFalse(layout.ContainsPoint(93f, 0f)); // 오른쪽 바깥 취소
+            Assert.IsFalse(layout.ContainsPoint(0f, -93f)); // 아래 바깥 취소
+            Assert.IsFalse(layout.ContainsPoint(0f, 93f)); // 위 바깥 취소
+        } // 경계 테스트 끝
+
         private const float HitRatio = 0.8f;
         private static readonly BoardLayout Layout = new BoardLayout(6, 12, 92f, 4f);
 

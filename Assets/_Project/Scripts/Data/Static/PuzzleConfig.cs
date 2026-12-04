@@ -21,11 +21,11 @@ namespace ProjectP.Data
         [Tooltip("기본 행동력. 보석 1개를 이을 때마다 1을 쓴다. 기획서 5.4")]
         [Min(1)] [SerializeField] private int baseActionPoints = 6;
 
-        [Header("보석 효과 (기획서 5.2 공란 → 제안값)")]
-        [Tooltip("혼돈 보석 1개당 대상 적 행동 지연")]
+        [Header("보석 효과 (기획서 4.1.2)")] // 규칙의 기획서 위치
+        [Tooltip("일반 혼돈 보석 두 개마다 대상 적 행동 지연")] // 혼돈 기본 효과 기준
         [Min(0)] [SerializeField] private int chaosDelayPerGem = 1;
 
-        [Tooltip("한 번 연결로 줄 수 있는 행동 지연 최대치")]
+        [Tooltip("일반·연속 강화·강화 혼돈을 합친 적별 턴당 지연 최대치")] // 대상별 전체 지연 상한
         [Min(0)] [SerializeField] private int maxChaosDelay = 2;
 
         [Tooltip("균형 보석 1개당 다음 턴 행동력")]
@@ -47,7 +47,7 @@ namespace ProjectP.Data
         [Tooltip("추가 회복: 그 연속 구간 회복 합 × 이 비율을 더 회복한다")]
         [Min(0f)] [SerializeField] private float comboHealRatio = 0.5f;
 
-        [Tooltip("지연 강화: 혼돈 4연속 시 추가 행동 지연. 혼돈 1회 연결 상한과 별개")]
+        [Tooltip("지연 강화: 혼돈 4연속 시 추가 행동 지연. 적별 턴당 상한 적용")] // 콤보 지연에 공통 상한 적용
         [Min(0)] [SerializeField] private int comboDelay = 1;
 
         [Tooltip("균형 4연속 시 다음 턴 행동력 추가 (기획서 5.6 — +1). 다음 턴 보너스 상한은 지킨다")]
@@ -63,7 +63,7 @@ namespace ProjectP.Data
         [Tooltip("마법 특수 보석: 살아 있는 모든 적에게 마법 공격 × 배수")]
         [Min(0f)] [SerializeField] private float specialMagicPower = 1.5f;
 
-        [Tooltip("회복 특수 보석: 회복력 × 배수 (상태 효과 제거는 상태 효과가 생기는 전투 단계에서 추가)")]
+        [Tooltip("회복 강화 보석: 기본 회복량 × 배수. 상태 효과 제거는 전투 적용 단계에서 처리")] // 임시 강화 회복 기준
         [Min(0f)] [SerializeField] private float specialHealPower = 3f;
 
         [Tooltip("혼돈 특수 보석: 살아 있는 모든 적 행동 지연")]

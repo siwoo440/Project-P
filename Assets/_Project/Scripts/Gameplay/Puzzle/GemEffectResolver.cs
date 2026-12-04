@@ -9,15 +9,13 @@ namespace ProjectP.Gameplay.Puzzle
     /// 보석 효과 계산. 기획서 5.2 / 5.5 / 5.6 — 순수 C#.
     ///
     /// - 경로의 보석을 연결 순서대로 하나씩 계산해 결과표(EffectSummary)로 돌려준다. 대상에 적용하지 않는다.
-    /// - 피해·회복 = 메인 스탯 × 보석 계수 × 연속 배율 × 외부 배율. 보석마다 반올림(0.5는 올림)하고 최소 1.
-    ///   연속 배율은 ChainBonus(같은 종류 2번째부터 +20% 누적), 외부 배율(multiplier)은 10일차 피버 +50% 자리다.
-    /// - 혼돈: 1개당 DelayPerGem, 한 번 연결에 최대 MaxDelay. 상한을 넘은 몫은 0. 혼돈·균형 양은 배율을 받지 않는다.
+    /// - 피해·회복 = 메인 스탯 × 보석 계수 × 연속 배율 × 피버 배율. 체력을 확정하기 전에는 소수점을 유지한다.
+    /// - 일반 혼돈은 경로에 두 개가 쌓이는 순서에 지연을 요청한다. 대상별 상한은 실제 적용 단계에서 계산한다.
     /// - 균형: 1개당 ActionPointsPerGem, 다음 턴 보너스는 최대 MaxNextTurnActionPoints. 상한을 넘은 몫은 0.
     /// - 4연속 이상 구간이 끝나는 자리에 연속 강화 효과를 한 건 더 넣는다:
     ///   물리·마법 = 강공격(구간 피해 합 × 비율), 회복 = 추가 회복(구간 회복 합 × 비율),
-    ///   혼돈 = 지연 강화(+ComboDelay, 혼돈 상한과 별개), 균형 = 다음 턴 행동력 +ComboActionPoints(보너스 상한은 지킴).
-    /// - 특수 보석: 물리 = 한 적에게 물리 스탯 × 배수, 마법 = 모든 적에게 마법 스탯 × 배수, 회복 = 회복력 × 배수,
-    ///   혼돈 = 모든 적 행동 +N(혼돈 상한과 별개), 균형 = 다음 턴 행동력 +N(보너스 상한은 지킴). 연속 배율은 받지 않는다.
+    ///   혼돈 = 지연 강화, 균형 = 다음 턴 행동력 +ComboActionPoints(보너스 상한 적용).
+    /// - 강화 혼돈의 전체 지연에도 대상별 누적 상한을 적용한다. 강화 균형은 일반 균형과 다음 턴 상한을 공유한다.
     /// - 5연속 이상 구간이 있으면 결과표에 만들 특수 보석 종류를 적는다. 실제 생성은 PuzzleManager가 한다.
     /// </summary>
     public static class GemEffectResolver
@@ -45,7 +43,7 @@ namespace ProjectP.Gameplay.Puzzle
             }
 
             var events = new List<GemEffectEvent>(gems.Count + combos.Count);
-            var delay = 0;
+            var normalChaosCount = 0; // 경로 중 일반 혼돈 보석 수
             var actionPoints = 0;
 
             int AddActionPoints(int amount)
@@ -63,7 +61,7 @@ namespace ProjectP.Gameplay.Puzzle
 
                 if (gem.IsSpecial)
                 {
-                    events.Add(SpecialEffect(i, gem.Type, stats, chain, extra, AddActionPoints));
+                    events.Add(SpecialEffect(i, gem.Type, stats, settings, chainMultipliers[i], extra, AddActionPoints)); // 강화 보석에 연속과 피버 배율 전달
                 }
                 else
                 {
@@ -71,25 +69,25 @@ namespace ProjectP.Gameplay.Puzzle
                     switch (gem.Type)
                     {
                         case GemType.Physical:
-                            events.Add(new GemEffectEvent(i, gem.Type, GemEffectKind.PhysicalDamage, Scaled(stats.PhysicalAttack, settings.Coefficient(gem.Type), scale), scale));
+                            events.Add(new GemEffectEvent(i, gem.Type, GemEffectKind.PhysicalDamage, Scaled(stats.PhysicalAttack, settings.Coefficient(gem.Type), chainMultipliers[i], extra), scale)); // 물리 피해 소수점 계산
                             break;
 
                         case GemType.Magic:
-                            events.Add(new GemEffectEvent(i, gem.Type, GemEffectKind.MagicDamage, Scaled(stats.MagicAttack, settings.Coefficient(gem.Type), scale), scale));
+                            events.Add(new GemEffectEvent(i, gem.Type, GemEffectKind.MagicDamage, Scaled(stats.MagicAttack, settings.Coefficient(gem.Type), chainMultipliers[i], extra), scale)); // 마법 피해 소수점 계산
                             break;
 
                         case GemType.Heal:
-                            events.Add(new GemEffectEvent(i, gem.Type, GemEffectKind.Heal, Scaled(stats.HealPower, settings.Coefficient(gem.Type), scale), scale));
+                            events.Add(new GemEffectEvent(i, gem.Type, GemEffectKind.Heal, Scaled(stats.MaxHealth, settings.Coefficient(gem.Type), chainMultipliers[i], extra), scale)); // 최대 체력 기준 회복
                             break;
 
                         case GemType.Chaos:
-                            var addDelay = Math.Max(0, Math.Min(settings.DelayPerGem, settings.MaxDelay - delay));
-                            delay += addDelay;
-                            events.Add(new GemEffectEvent(i, gem.Type, GemEffectKind.Delay, addDelay, scale));
+                            normalChaosCount++; // 일반 혼돈 보석 누적
+                            var delay = normalChaosCount % 2 == 0 ? settings.DelayPerGem : 0; // 두 개마다 정수 지연 요청
+                            events.Add(new GemEffectEvent(i, gem.Type, GemEffectKind.Delay, delay, 1f)); // 피버 배율을 제외한 혼돈 효과
                             break;
 
                         case GemType.Balance:
-                            events.Add(new GemEffectEvent(i, gem.Type, GemEffectKind.NextTurnActionPoints, AddActionPoints(settings.ActionPointsPerGem), scale));
+                            events.Add(new GemEffectEvent(i, gem.Type, GemEffectKind.NextTurnActionPoints, AddActionPoints(settings.ActionPointsPerGem), 1f)); // 피버 배율을 제외한 균형 효과
                             break;
 
                         default:
@@ -104,27 +102,26 @@ namespace ProjectP.Gameplay.Puzzle
             return new EffectSummary(events, chainMultipliers, ChainBonus.SpecialToCreate(gems, chain.SpecialLength));
         }
 
-        /// <summary>스탯 × 계수 × 배율을 반올림(0.5는 올림). 최소 1.</summary>
-        public static int Scaled(int stat, float coefficient, float multiplier) =>
-            Math.Max(1, (int)Math.Round(stat * coefficient * multiplier, MidpointRounding.AwayFromZero));
+        public static decimal Scaled(int stat, float coefficient, float multiplier, float extra = 1f) => // 체력 적용 전 소수점 효과 계산
+            stat * (decimal)coefficient * (decimal)multiplier * (decimal)extra; // 계수와 각 배율을 소수점 상태로 적용
 
-        /// <summary>연속 강화 한 건. 구간 안 일반 보석 효과 합을 기준으로 한다.</summary>
+        /// <summary>연속 강화 한 건. 해당 구간에서 산출한 피해·회복에 임시 콤보 비율을 적용한다.</summary>
         private static GemEffectEvent ComboEffect(ChainRun run, List<GemEffectEvent> events, ChainSettings chain, Func<int, int> addActionPoints)
         {
             var runTotal = events
-                .Where(effect => effect.Source == EffectSource.Gem && effect.Index >= run.Start && effect.Index <= run.End)
+                .Where(effect => effect.Source != EffectSource.Combo && effect.Index >= run.Start && effect.Index <= run.End) // 구간 안 일반·강화 보석의 효과 합산
                 .Sum(effect => effect.Amount);
 
             switch (run.Type)
             {
                 case GemType.Physical:
-                    return new GemEffectEvent(run.End, run.Type, GemEffectKind.PhysicalDamage, Scaled(runTotal, 1f, chain.ComboDamageRatio), chain.ComboDamageRatio, EffectSource.Combo);
+                    return new GemEffectEvent(run.End, run.Type, GemEffectKind.PhysicalDamage, runTotal * (decimal)chain.ComboDamageRatio, chain.ComboDamageRatio, EffectSource.Combo); // 강공격의 소수점 피해
 
                 case GemType.Magic:
-                    return new GemEffectEvent(run.End, run.Type, GemEffectKind.MagicDamage, Scaled(runTotal, 1f, chain.ComboDamageRatio), chain.ComboDamageRatio, EffectSource.Combo);
+                    return new GemEffectEvent(run.End, run.Type, GemEffectKind.MagicDamage, runTotal * (decimal)chain.ComboDamageRatio, chain.ComboDamageRatio, EffectSource.Combo); // 강한 마법의 소수점 피해
 
                 case GemType.Heal:
-                    return new GemEffectEvent(run.End, run.Type, GemEffectKind.Heal, Scaled(runTotal, 1f, chain.ComboHealRatio), chain.ComboHealRatio, EffectSource.Combo);
+                    return new GemEffectEvent(run.End, run.Type, GemEffectKind.Heal, runTotal * (decimal)chain.ComboHealRatio, chain.ComboHealRatio, EffectSource.Combo); // 추가 회복의 소수점 효과
 
                 case GemType.Chaos:
                     return new GemEffectEvent(run.End, run.Type, GemEffectKind.Delay, chain.ComboDelay, 1f, EffectSource.Combo);
@@ -137,19 +134,21 @@ namespace ProjectP.Gameplay.Puzzle
             }
         }
 
-        private static GemEffectEvent SpecialEffect(int index, GemType type, CombatStats stats, ChainSettings chain, float extra, Func<int, int> addActionPoints)
+        private static GemEffectEvent SpecialEffect(int index, GemType type, CombatStats stats, GemEffectSettings settings, float chainMultiplier, float extra, Func<int, int> addActionPoints) // 강화 보석 효과 계산
         {
-            var power = chain.SpecialPower(type);
+            var power = settings.Chain.SpecialPower(type); // 강화 보석의 임시 고유 계수
+            var scale = chainMultiplier * extra; // 연속과 피버를 포함하는 표시 배율
             switch (type)
             {
                 case GemType.Physical:
-                    return new GemEffectEvent(index, type, GemEffectKind.PhysicalDamage, Scaled(stats.PhysicalAttack, power, extra), extra, EffectSource.Special);
+                    return new GemEffectEvent(index, type, GemEffectKind.PhysicalDamage, Scaled(stats.PhysicalAttack, power, chainMultiplier, extra), scale, EffectSource.Special); // 강화 물리 단일 피해
 
                 case GemType.Magic:
-                    return new GemEffectEvent(index, type, GemEffectKind.MagicDamage, Scaled(stats.MagicAttack, power, extra), extra, EffectSource.Special, EffectTarget.AllEnemies);
+                    return new GemEffectEvent(index, type, GemEffectKind.MagicDamage, Scaled(stats.MagicAttack, power, chainMultiplier, extra), scale, EffectSource.Special, EffectTarget.AllEnemies); // 강화 마법 전체 피해
 
                 case GemType.Heal:
-                    return new GemEffectEvent(index, type, GemEffectKind.Heal, Scaled(stats.HealPower, power, extra), extra, EffectSource.Special);
+                    var heal = Scaled(stats.MaxHealth, settings.Coefficient(type), chainMultiplier, extra) * (decimal)power; // 일반 회복량을 기준으로 강화 회복 계산
+                    return new GemEffectEvent(index, type, GemEffectKind.Heal, heal, scale, EffectSource.Special); // 강화 회복 효과
 
                 case GemType.Chaos:
                     return new GemEffectEvent(index, type, GemEffectKind.Delay, Round(power), 1f, EffectSource.Special, EffectTarget.AllEnemies);

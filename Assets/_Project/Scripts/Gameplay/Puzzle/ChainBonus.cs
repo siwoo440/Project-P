@@ -4,7 +4,7 @@ using ProjectP.Data;
 
 namespace ProjectP.Gameplay.Puzzle
 {
-    /// <summary>경로 안에서 같은 종류 일반 보석이 끊기지 않고 이어진 구간.</summary>
+    /// <summary>일반·강화 여부와 상관없이 같은 종류 보석이 이어진 구간.</summary>
     public readonly struct ChainRun
     {
         public ChainRun(GemType type, int start, int length)
@@ -30,9 +30,8 @@ namespace ProjectP.Gameplay.Puzzle
     /// <summary>
     /// 동일 종류 연속 규칙. 기획서 5.5 / 5.6 — 순수 C#.
     ///
-    /// - 같은 종류 일반 보석이 경로에서 바로 이어지면 한 구간이다. 다른 종류나 특수 보석이 끼면 끊긴다.
+    /// - 같은 종류 보석이 경로에서 바로 이어지면 한 구간이다. 종류가 바뀔 때만 끊긴다.
     /// - 구간 안 k번째(0부터) 보석의 배율 = 1 + BonusPerGem × k → 3연속이면 100% / 120% / 140%. 상한은 두지 않는다(행동력이 길이를 막는다).
-    /// - 특수 보석은 연속을 끊고 연속 배율도 받지 않는다(1.0).
     /// - ComboLength(4) 이상 구간은 연속 강화 효과, SpecialLength(5) 이상 구간은 특수 보석 생성 조건.
     /// </summary>
     public static class ChainBonus
@@ -45,14 +44,8 @@ namespace ProjectP.Gameplay.Puzzle
             var i = 0;
             while (i < gems.Count)
             {
-                if (gems[i].IsSpecial)
-                {
-                    i++;
-                    continue;
-                }
-
                 var start = i;
-                while (i + 1 < gems.Count && !gems[i + 1].IsSpecial && gems[i + 1].Type == gems[start].Type) i++;
+                while (i + 1 < gems.Count && gems[i + 1].Type == gems[start].Type) i++; // 강화 여부와 관계없이 같은 종류 탐색
                 runs.Add(new ChainRun(gems[start].Type, start, i - start + 1));
                 i++;
             }

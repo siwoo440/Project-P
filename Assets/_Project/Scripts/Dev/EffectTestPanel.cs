@@ -14,7 +14,7 @@ namespace ProjectP.Dev
     ///
     /// - 허수아비는 여러 마리다. 클릭한 허수아비가 공격 대상이 된다(기획서 6.3).
     /// - 대상이 쓰러지면 살아 있는 허수아비 중 무작위로 대상을 바꾼다(사용자 결정). 규칙은 TargetSelection이 맡는다.
-    /// - 효과는 연결 순서대로 하나씩, 짧은 간격을 두고 적용한다(기획서 5.5). 도중에 대상이 쓰러지면 남은 효과는 새 대상에게 간다.
+    /// - 효과는 연결 순서대로 즉시 적용하고, 떠오르는 문자만 간격을 두고 보여준다.
     /// - 모든 적 대상 효과(마법·혼돈 특수 보석)는 살아 있는 허수아비 전원에게 준다. 연속 강화·특수 보석은 이름을 붙여 크게 띄운다.
     /// - 허수아비는 턴마다 행동 카운트가 1씩 줄고 0이 되면 "행동!" 후 기본값으로 돌아간다(기획서 6.4 흉내). 공격은 하지 않는다.
     /// - 이 컴포넌트가 가진 HP·카운트는 개발용 임시 상태다. 실제 게임에서는 BattleManager가 결과표를 적용한다.
@@ -31,14 +31,13 @@ namespace ProjectP.Dev
         [Header("메인 캐릭터 — 임시 스탯 (11일차 캐릭터 데이터 전까지)")]
         [SerializeField] private int physicalAttack = 10;
         [SerializeField] private int magicAttack = 10;
-        [SerializeField] private int healPower = 8;
         [SerializeField] private int mainMaxHp = 100;
         [Tooltip("회복 효과가 보이도록 최대보다 낮게 시작한다.")]
         [SerializeField] private int mainStartHp = 60;
         [SerializeField] private RectTransform mainHpFill;
         [SerializeField] private TMP_Text mainHpText;
         [SerializeField] private RectTransform mainFloatAnchor;
-        [Tooltip("0 물리 공격 · 1 마법 공격 · 2 회복력")]
+        [Tooltip("0 물리 공격 · 1 마법 공격 · 2 최대 체력")] // 임시 스탯 입력 순서
         [SerializeField] private TMP_Text[] statTexts;
         [SerializeField] private Button[] statMinusButtons;
         [SerializeField] private Button[] statPlusButtons;
@@ -67,10 +66,11 @@ namespace ProjectP.Dev
         [SerializeField] private float eventInterval = 0.12f;
 
         private int[] stats;
-        private int mainHp;
-        private int[] dummyHp;
+        private decimal mainHp; // 경로 중 소수점까지 유지하는 메인 HP
+        private decimal[] dummyHp; // 처치 판정 전 소수점을 보존하는 적 HP
         private int[] dummyCount;
         private TargetSelection targets;
+        private float popupDelay; // 이번 효과의 표시 지연
 
         private int DummyCount => dummyButtons.Length;
 
@@ -88,10 +88,10 @@ namespace ProjectP.Dev
 
         private void Start()
         {
-            stats = new[] { physicalAttack, magicAttack, healPower };
+            stats = new[] { physicalAttack, magicAttack, mainMaxHp }; // 최대 체력을 회복 계산 스탯으로 사용
             mainHp = mainStartHp;
 
-            dummyHp = new int[DummyCount];
+            dummyHp = new decimal[DummyCount]; // 적 HP의 소수점 보존
             dummyCount = new int[DummyCount];
             targets = new TargetSelection(DummyCount, new System.Random(Environment.TickCount));
             for (var i = 0; i < DummyCount; i++)
@@ -111,7 +111,7 @@ namespace ProjectP.Dev
 
             hurtButton.onClick.AddListener(() =>
             {
-                mainHp = Mathf.Max(1, mainHp - HurtAmount);
+                mainHp = Math.Max(1, mainHp - HurtAmount); // 회복 확인용 메인 체력 감소
                 Float(mainFloatAnchor, $"-{HurtAmount}", damageColor);
                 Refresh();
             });
@@ -130,14 +130,17 @@ namespace ProjectP.Dev
 
         private void ChangeStat(int index, int delta)
         {
-            stats[index] = Mathf.Max(0, stats[index] + delta);
+            stats[index] = Mathf.Max(index == 2 ? 1 : 0, stats[index] + delta); // 최대 체력만 최소 1 유지
             PushStats();
         }
 
         private void PushStats()
         {
+            mainMaxHp = stats[2]; // 임시 최대 체력 적용
+            mainHp = Math.Min(mainHp, mainMaxHp); // 최대 체력을 넘는 현재 HP 제한
             puzzle.Stats = new CombatStats(stats[0], stats[1], stats[2]);
             for (var i = 0; i < statTexts.Length && i < stats.Length; i++) statTexts[i].text = stats[i].ToString();
+            Refresh(); // 바뀐 임시 스탯을 화면에 표시
         }
 
         private void ReviveAll()
@@ -171,10 +174,10 @@ namespace ProjectP.Dev
             Refresh();
         }
 
-        private void OnEffectsResolved(EffectSummary summary) => StartCoroutine(PlayEffects(summary));
-
-        private IEnumerator PlayEffects(EffectSummary summary)
+        private void OnEffectsResolved(EffectSummary summary) // 보드 제거에 앞서 경로 전체 상태 적용
         {
+            var delayBudget = new GemDelayBudget(puzzle.MaxGemDelay); // 플레이어 턴의 적별 지연 한도
+            popupDelay = 0f; // 이번 연결의 표시 시작 시점
             foreach (var effect in summary.Events)
             {
                 // 연속 강화·특수 보석은 이름을 붙여 크게 띄운다.
@@ -193,13 +196,14 @@ namespace ProjectP.Dev
                         break;
 
                     case GemEffectKind.Heal:
-                        mainHp = Mathf.Min(mainMaxHp, mainHp + effect.Amount);
-                        Float(mainFloatAnchor, $"{prefix}+{effect.Amount}", healColor, size);
+                        mainHp = Math.Min(mainMaxHp, mainHp + effect.Amount); // 소수점 회복과 최대 체력 적용
+                        if (effect.Amount > 0) Float(mainFloatAnchor, $"{prefix}+{effect.Amount:0.##}", healColor, size); // 회복 결과 표시
                         break;
 
                     case GemEffectKind.Delay:
-                        if (effect.Target == EffectTarget.AllEnemies) DelayAll(effect.Amount, prefix, size);
-                        else DelayTarget(effect.Amount, prefix, size);
+                        if (effect.Amount <= 0) break; // 두 번째 혼돈 이전의 지연은 생략
+                        if (effect.Target == EffectTarget.AllEnemies) DelayAll((int)effect.Amount, prefix, size, delayBudget); // 살아 있는 적별 전체 지연
+                        else if (targets.Current >= 0) Delay(targets.Current, (int)effect.Amount, prefix, size, delayBudget); // 현재 생존 대상에게 단일 지연
                         break;
 
                     case GemEffectKind.NextTurnActionPoints:
@@ -207,43 +211,40 @@ namespace ProjectP.Dev
                         break;
                 }
 
-                Refresh();
-                yield return new WaitForSecondsRealtime(eventInterval);
+                popupDelay += eventInterval; // 상태 처리와 분리된 효과 표시 간격
             }
+
+            popupDelay = 0f; // 다음 자동 턴의 기본 표시 간격 복원
+            mainHp = ConfirmHp(mainHp); // 메인 체력 확정
+            for (var i = 0; i < DummyCount; i++) dummyHp[i] = ConfirmHp(dummyHp[i]); // 생존 적의 체력 확정
+            Refresh(); // 전체 경로의 처리 결과 표시
         }
 
+        private static decimal ConfirmHp(decimal hp) => hp <= 0 ? 0 : Math.Max(1, Math.Floor(hp)); // 0 이하 사망, 양수 최소 1, 소수점 버림
+
         /// <summary>현재 대상에게 피해. 쓰러뜨리면 대상이 무작위로 바뀌고, 남은 효과는 새 대상에게 간다.</summary>
-        private void HitTarget(int amount, string prefix, float size)
+        private void HitTarget(decimal amount, string prefix, float size) // 현재 대상에게 소수점 피해
         {
             var target = targets.Current;
-            if (target < 0)
-            {
-                Float(mainFloatAnchor, "대상 없음", damageColor);
-                return;
-            }
-
-            Hit(target, amount, prefix, size);
+            if (target >= 0) Hit(target, amount, prefix, size); // 대상 전멸 시 남은 공격 건너뛰기
         }
 
         /// <summary>살아 있는 모든 허수아비에게 피해(마법 특수 보석).</summary>
-        private void HitAll(int amount, string prefix, float size)
+        private void HitAll(decimal amount, string prefix, float size) // 살아 있는 적 전체 피해
         {
-            var hitAny = false;
             for (var i = 0; i < DummyCount; i++)
             {
                 if (!targets.IsAlive(i)) continue;
 
                 Hit(i, amount, prefix, size);
-                hitAny = true;
             }
-
-            if (!hitAny) Float(mainFloatAnchor, "대상 없음", damageColor);
         }
 
-        private void Hit(int index, int amount, string prefix, float size)
+        private void Hit(int index, decimal amount, string prefix, float size) // 적 하나의 피해 계산
         {
-            dummyHp[index] = Mathf.Max(0, dummyHp[index] - amount);
-            Float(dummyHpFills[index], $"{prefix}{amount}", damageColor, size);
+            if (amount <= 0) return; // 피해 없는 공격 생략
+            dummyHp[index] = Math.Max(0, dummyHp[index] - amount); // 누적 HP 소수점 유지
+            Float(dummyHpFills[index], $"{prefix}{amount:0.##}", damageColor, size); // 피해량 표시
 
             if (dummyHp[index] > 0) return;
 
@@ -251,23 +252,18 @@ namespace ProjectP.Dev
             targets.MarkDefeated(index);
         }
 
-        private void DelayTarget(int amount, string prefix, float size)
-        {
-            var target = targets.Current;
-            if (target >= 0) Delay(target, amount, prefix, size);
-        }
-
         /// <summary>살아 있는 모든 허수아비 행동 지연(혼돈 특수 보석).</summary>
-        private void DelayAll(int amount, string prefix, float size)
+        private void DelayAll(int amount, string prefix, float size, GemDelayBudget budget) // 생존 적에게 개별 지연 한도 적용
         {
             for (var i = 0; i < DummyCount; i++)
             {
-                if (targets.IsAlive(i)) Delay(i, amount, prefix, size);
+                if (targets.IsAlive(i)) Delay(i, amount, prefix, size, budget); // 살아 있는 적만 전체 지연 적용
             }
         }
 
-        private void Delay(int index, int amount, string prefix, float size)
+        private void Delay(int index, int requested, string prefix, float size, GemDelayBudget budget) // 적 한 명의 지연 적용
         {
+            var amount = budget.Apply(index, requested); // 기존 일반·콤보·강화 지연을 합친 한도
             if (amount > 0)
             {
                 dummyCount[index] += amount;
@@ -319,11 +315,18 @@ namespace ProjectP.Dev
             label.alignment = TextAlignmentOptions.Center;
             label.raycastTarget = false;
 
-            StartCoroutine(Rise(rect, label));
+            StartCoroutine(Rise(rect, label, popupDelay)); // 예약된 시각에 효과 문자 표시
         }
 
-        private static IEnumerator Rise(RectTransform rect, TMP_Text label)
+        private static IEnumerator Rise(RectTransform rect, TMP_Text label, float delay) // 효과 문자의 순차 상승 연출
         {
+            if (delay > 0f) // 앞선 효과의 표시가 필요한 경우
+            { // 효과 표시 대기 시작
+                label.enabled = false; // 대기 중 문자 숨김
+                yield return new WaitForSecondsRealtime(delay); // 보드 판정과 독립적인 연출 대기
+                label.enabled = true; // 예약된 순서에 문자 표시
+            } // 효과 표시 대기 끝
+
             const float duration = 0.9f;
             var start = rect.anchoredPosition;
             var color = label.color;

@@ -7,7 +7,7 @@ namespace ProjectP.Gameplay.Puzzle
     /// 보석 연결 경로 규칙. 기획서 5.3 — Unity에 의존하지 않는 순수 C#.
     ///
     /// - 8방향(상하좌우·대각선) 인접한 칸만 이어진다.
-    /// - 이미 고른 칸은 다시 고를 수 없다. 단, 직전 칸으로 되돌아가면 마지막 선택을 취소한다(되돌리기).
+    /// - 이미 선택한 칸으로 돌아가면 그 칸 뒤의 선택을 모두 제거한다.
     /// - 보석 종류는 따지지 않는다(혼합 연결).
     /// - MinLength개 이상이어야 확정할 수 있다.
     /// - MaxLength는 7일차 행동력이 들어갈 자리다. 지금은 제한이 없다.
@@ -62,13 +62,13 @@ namespace ProjectP.Gameplay.Puzzle
             var last = positions[positions.Count - 1];
             if (position == last) return ConnectionResult.Unchanged;
 
-            if (positions.Count >= 2 && position == positions[positions.Count - 2])
+            var earlier = positions.IndexOf(position); // 이전 경로에서 현재 칸 검색
+            if (earlier >= 0) // 이전 보석의 판정 영역 진입
             {
-                positions.RemoveAt(positions.Count - 1);
-                return ConnectionResult.Backtracked;
+                positions.RemoveRange(earlier + 1, positions.Count - earlier - 1); // 돌아간 칸 이후 전체 제거
+                return ConnectionResult.Backtracked; // 행동력 반환을 알리는 결과
             }
 
-            if (positions.Contains(position)) return ConnectionResult.AlreadySelected;
             if (!IsAdjacent(last, position)) return ConnectionResult.NotAdjacent;
             if (positions.Count >= MaxLength) return ConnectionResult.LimitReached;
 

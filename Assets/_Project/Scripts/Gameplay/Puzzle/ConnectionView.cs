@@ -52,7 +52,6 @@ namespace ProjectP.Gameplay.Puzzle
         {
             puzzle.ConnectionChanged += OnChanged;
             puzzle.ConnectionConfirmed += OnEnded;
-            puzzle.ConnectionWasted += OnEnded;
             puzzle.ConnectionCanceled += Clear;
             puzzle.BoardChanged += OnBoardChanged;
             Clear();
@@ -62,7 +61,6 @@ namespace ProjectP.Gameplay.Puzzle
         {
             puzzle.ConnectionChanged -= OnChanged;
             puzzle.ConnectionConfirmed -= OnEnded;
-            puzzle.ConnectionWasted -= OnEnded;
             puzzle.ConnectionCanceled -= Clear;
             puzzle.BoardChanged -= OnBoardChanged;
         }
@@ -150,7 +148,7 @@ namespace ProjectP.Gameplay.Puzzle
             for (var i = 0; i < positions.Count; i++)
             {
                 string text;
-                if (puzzle.Board.IsSpecial(positions[i])) text = "특수";
+                if (puzzle.Board.IsSpecial(positions[i])) text = preview != null && preview.ChainMultipliers[i] > 1.001f ? $"특수 ×{preview.ChainMultipliers[i]:0.0}" : "특수"; // 강화 보석의 연속 배율 표시
                 else if (preview != null && i < preview.ChainMultipliers.Count && preview.ChainMultipliers[i] > 1.001f) text = $"×{preview.ChainMultipliers[i]:0.0}";
                 else continue;
 

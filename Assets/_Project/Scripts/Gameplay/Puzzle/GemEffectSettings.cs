@@ -6,7 +6,7 @@ namespace ProjectP.Gameplay.Puzzle
 {
     /// <summary>
     /// 보석 효과 계산 수치. 순수 C# — GemData·PuzzleConfig 에셋에서 만들어 계산기에 넘긴다.
-    /// 기획서 5.2 공란 → 제안값으로 시작(계수 1.0, 혼돈 1개당 +1·최대 +2, 균형 1개당 +1·최대 +3).
+    /// 혼돈 일반 보석은 두 개마다 지연을 요청하고, 대상에 적용할 때 턴당 상한을 적용한다.
     /// 연속·연속 강화·특수 보석 수치는 Chain(9일차)에 있다.
     /// </summary>
     public sealed class GemEffectSettings
@@ -30,10 +30,10 @@ namespace ProjectP.Gameplay.Puzzle
             Chain = chain ?? ChainSettings.Default;
         }
 
-        /// <summary>혼돈 보석 1개당 행동 지연.</summary>
+        /// <summary>일반 혼돈 보석 두 개마다 요청하는 행동 지연.</summary>
         public int DelayPerGem { get; }
 
-        /// <summary>한 번 연결로 혼돈 일반 보석이 줄 수 있는 행동 지연 최대치. 연속 강화·특수 보석 지연은 따로 센다.</summary>
+        /// <summary>일반·연속 강화·강화 혼돈을 합친 대상별 지연 최대치.</summary>
         public int MaxDelay { get; }
 
         /// <summary>균형 보석 1개당 다음 턴 행동력.</summary>

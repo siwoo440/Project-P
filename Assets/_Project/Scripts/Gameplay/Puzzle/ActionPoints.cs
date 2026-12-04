@@ -8,7 +8,7 @@ namespace ProjectP.Gameplay.Puzzle
     /// - 이번 턴 행동력 = 기본 행동력 + 다음 턴 보너스. 보석 1개를 이을 때마다 1을 쓰므로 곧 경로 최대 길이다.
     /// - 쓰고 남은 행동력은 다음 턴으로 이월하지 않는다(사용자 결정). 다음 턴을 늘리는 것은 균형 보석·스킬의 역할이다.
     /// - 기본 행동력을 바꾸면 다음 턴부터 적용한다.
-    /// - 피버(+3, 10일차)는 StartTurn 계산에 더할 자리다.
+    /// - 피버 보너스는 균형 보너스와 독립적으로 해당 턴에 합산한다.
     /// </summary>
     public sealed class ActionPoints
     {
@@ -48,10 +48,10 @@ namespace ProjectP.Gameplay.Puzzle
         }
 
         /// <summary>새 턴 행동력을 계산한다. 반영한 보너스는 비운다. 남은 행동력은 버린다(이월 없음).</summary>
-        public void StartTurn()
+        public void StartTurn(int temporaryBonus = 0) // 기본·예약·피버 행동력 적용
         {
-            AppliedBonus = NextTurnBonus;
-            Current = Base + NextTurnBonus;
+            AppliedBonus = NextTurnBonus + temporaryBonus; // 이번 턴 보너스 합
+            Current = Base + AppliedBonus; // 총 행동력
             NextTurnBonus = 0;
         }
     }

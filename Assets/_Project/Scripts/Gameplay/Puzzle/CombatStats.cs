@@ -6,17 +6,17 @@ namespace ProjectP.Gameplay.Puzzle
     /// </summary>
     public readonly struct CombatStats
     {
-        public CombatStats(int physicalAttack, int magicAttack, int healPower)
+        public CombatStats(int physicalAttack, int magicAttack, int maxHealth) // 피해와 최대 체력 기준 정의
         {
             PhysicalAttack = physicalAttack;
             MagicAttack = magicAttack;
-            HealPower = healPower;
+            MaxHealth = maxHealth; // 기본 회복에 사용할 최대 체력
         }
 
         public int PhysicalAttack { get; }
         public int MagicAttack { get; }
-        public int HealPower { get; }
+        public int MaxHealth { get; } // 메인 캐릭터 최대 체력
 
-        public override string ToString() => $"물리 {PhysicalAttack} · 마법 {MagicAttack} · 회복 {HealPower}";
+        public override string ToString() => $"물리 {PhysicalAttack} · 마법 {MagicAttack} · 최대 HP {MaxHealth}"; // 테스트 스탯 표시
     }
 }

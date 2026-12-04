@@ -1,3 +1,4 @@
+using System; // 지연 상한 계산
 using System.Collections.Generic;
 using ProjectP.Data;
 
@@ -45,7 +46,7 @@ namespace ProjectP.Gameplay.Puzzle
     /// <summary>경로 안 보석 하나(또는 연속 강화 한 번)의 효과.</summary>
     public readonly struct GemEffectEvent
     {
-        public GemEffectEvent(int index, GemType gem, GemEffectKind kind, int amount, float multiplier,
+        public GemEffectEvent(int index, GemType gem, GemEffectKind kind, decimal amount, float multiplier, // 소수점 효과량을 받는 생성자
             EffectSource source = EffectSource.Gem, EffectTarget target = EffectTarget.Single)
         {
             Index = index;
@@ -64,9 +65,9 @@ namespace ProjectP.Gameplay.Puzzle
         public GemEffectKind Kind { get; }
 
         /// <summary>효과량. 혼돈·균형이 상한에 닿으면 0일 수 있다.</summary>
-        public int Amount { get; }
+        public decimal Amount { get; } // 피해·회복은 확정 전까지 소수점 유지
 
-        /// <summary>적용된 배율 = 연속 배율 × 외부 배율(10일차 피버). 특수 보석·연속 강화는 외부 배율만.</summary>
+        /// <summary>피해·회복에 적용한 연속·피버 배율. 연속 강화는 원래 효과에 이미 적용된 배율을 다시 곱하지 않는다.</summary>
         public float Multiplier { get; }
 
         public EffectSource Source { get; }
@@ -95,15 +96,15 @@ namespace ProjectP.Gameplay.Puzzle
                     case GemEffectKind.PhysicalDamage: PhysicalDamage += effect.Amount; break;
                     case GemEffectKind.MagicDamage: MagicDamage += effect.Amount; break;
                     case GemEffectKind.Heal: Heal += effect.Amount; break;
-                    case GemEffectKind.Delay: Delay += effect.Amount; break;
-                    case GemEffectKind.NextTurnActionPoints: NextTurnActionPoints += effect.Amount; break;
+                    case GemEffectKind.Delay: Delay += (int)effect.Amount; break; // 대상 확정 전 지연 요청 합계
+                    case GemEffectKind.NextTurnActionPoints: NextTurnActionPoints += (int)effect.Amount; break; // 정수 행동력 합계
                 }
             }
         }
 
         public IReadOnlyList<GemEffectEvent> Events { get; }
 
-        /// <summary>경로 순번별 동일 종류 연속 배율(1.0 / 1.2 / 1.4 …). 특수 보석은 1.0.</summary>
+        /// <summary>경로 순번별 동일 종류 연속 배율(1.0 / 1.2 / 1.4 …).</summary>
         public IReadOnlyList<float> ChainMultipliers { get; }
 
         /// <summary>이 연결로 경로 마지막 칸에 만들어질 특수 보석 종류. 없으면 null.</summary>
@@ -112,11 +113,27 @@ namespace ProjectP.Gameplay.Puzzle
         /// <summary>연속 강화가 발동한 횟수.</summary>
         public int ComboCount { get; }
 
-        public int PhysicalDamage { get; }
-        public int MagicDamage { get; }
-        public int TotalDamage => PhysicalDamage + MagicDamage;
-        public int Heal { get; }
-        public int Delay { get; }
+        public decimal PhysicalDamage { get; } // 물리 피해 합계
+        public decimal MagicDamage { get; } // 마법 피해 합계
+        public decimal TotalDamage => PhysicalDamage + MagicDamage; // 전체 피해 합계
+        public decimal Heal { get; } // 회복 합계
+        public int Delay { get; } // 대상별 상한 적용 전 지연 요청 합계
         public int NextTurnActionPoints { get; }
     }
+
+    public sealed class GemDelayBudget // 한 플레이어 턴의 적별 보석 지연 한도
+    { // 지연 한도 시작
+        private readonly int limit; // 적 하나의 누적 한도
+        private readonly Dictionary<int, int> applied = new Dictionary<int, int>(); // 적별 반영량
+
+        public GemDelayBudget(int limit) => this.limit = limit; // 퍼즐 설정의 지연 한도 저장
+
+        public int Apply(int target, int requested) // 실제 대상에게 반영할 지연 계산
+        { // 지연 반영 시작
+            applied.TryGetValue(target, out var used); // 해당 적에게 이미 적용한 지연
+            var granted = Math.Min(requested, limit - used); // 대상별 남은 한도에서 적용
+            applied[target] = used + granted; // 해당 적의 지연 누적 갱신
+            return granted; // 실제 반영량 전달
+        } // 지연 반영 끝
+    } // 지연 한도 끝
 }

@@ -19,7 +19,7 @@ namespace ProjectP.Data
         [Tooltip("무작위 생성 가중치. 0이면 무작위로 나오지 않는다. 기획서 5.2 공란 → 5종 균등(20)으로 시작.")]
         [Min(0)] [SerializeField] private int spawnWeight = 20;
 
-        [Tooltip("효과 계수. 물리·마법·회복 보석 1개 = 메인 스탯 × 계수. 혼돈·균형은 PuzzleConfig 수치를 쓴다. 기획서 5.2 공란 → 1.0")]
+        [Tooltip("물리·마법은 공격력, 회복은 최대 체력에 곱하는 계수. 혼돈·균형은 PuzzleConfig 수치를 사용.")] // 기획서 4.1.2 효과 기준
         [Min(0f)] [SerializeField] private float effectCoefficient = 1f;
 
         public GemType Type => type;

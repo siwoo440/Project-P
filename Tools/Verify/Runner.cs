@@ -21,9 +21,16 @@ static class Runner
         foreach (var type in Assembly.LoadFrom(args[0]).GetTypes())
         foreach (var method in type.GetMethods())
         {
-            if (!method.GetCustomAttributes().Any(a => a.GetType().Name == "TestAttribute")) continue;
+            var attributes = method.GetCustomAttributesData(); // 인스턴스 생성 없이 테스트 속성 목록 확인
+            var needsPlayMode = attributes.Any(a => a.AttributeType.Name == "UnityTestAttribute"); // 실제 Unity 실행 전용 테스트 확인
+            if (!needsPlayMode && !attributes.Any(a => a.AttributeType.Name == "TestAttribute")) continue; // 테스트 메서드만 선택
             var name = $"{type.Name}.{method.Name}";
-            if (unityOnly.Contains(method.Name)) { skip++; Console.WriteLine($"SKIP {name} (Unity 에디터 전용)"); continue; }
+            if (needsPlayMode || unityOnly.Contains(method.Name)) // Unity 네이티브 테스트는 실행 생략
+            { // 실행 생략 처리 시작
+                skip++; // 실행하지 않은 테스트 집계
+                Console.WriteLine($"SKIP {name} (Unity 에디터 전용)"); // Unity로 확인해야 하는 항목 출력
+                continue; // 다음 테스트 진행
+            } // 실행 생략 처리 끝
             try { method.Invoke(Activator.CreateInstance(type), null); pass++; Console.WriteLine($"PASS {name}"); }
             catch (TargetInvocationException e) { fail++; Console.WriteLine($"FAIL {name}\n     {e.InnerException.GetType().Name}: {e.InnerException.Message.Trim()}"); }
         }

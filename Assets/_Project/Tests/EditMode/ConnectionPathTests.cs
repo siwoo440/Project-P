@@ -68,11 +68,12 @@ namespace ProjectP.Tests.EditMode
         }
 
         [Test]
-        public void TryAdd_RejectsAlreadySelected()
+        public void TryAdd_ToAnEarlierCell_TrimsTheWholeSuffix() // 여러 칸 되돌리기 검증
         {
             var path = StartedPath(P(0, 0), P(0, 1), P(1, 1));
-            Assert.AreEqual(ConnectionResult.AlreadySelected, path.TryAdd(P(0, 0)), "직전이 아닌 이미 고른 칸");
-            Assert.AreEqual(3, path.Count);
+            Assert.AreEqual(ConnectionResult.Backtracked, path.TryAdd(P(0, 0))); // 처음 칸까지 되돌림
+            CollectionAssert.AreEqual(new[] { P(0, 0) }, path.Positions); // 뒤에 연결한 두 칸 제거
+            Assert.AreEqual(ConnectionResult.Added, path.TryAdd(P(1, 0))); // 되돌린 뒤 새 경로 시작
         }
 
         [Test]

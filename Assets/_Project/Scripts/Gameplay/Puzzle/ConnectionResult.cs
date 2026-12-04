@@ -12,14 +12,11 @@ namespace ProjectP.Gameplay.Puzzle
         /// <summary>마지막 칸과 같은 칸. 드래그 중 같은 칸 위에 머무를 때 자주 발생한다.</summary>
         Unchanged,
 
-        /// <summary>직전 칸으로 되돌아가 마지막 선택을 취소함.</summary>
+        /// <summary>선택한 이전 칸으로 돌아가 그 뒤의 보석들을 빼는 결과.</summary>
         Backtracked,
 
         /// <summary>마지막 칸과 8방향으로 인접하지 않음.</summary>
         NotAdjacent,
-
-        /// <summary>이미 경로에 있는 칸. 기획서 5.3 — 재선택 금지.</summary>
-        AlreadySelected,
 
         /// <summary>보드 밖 좌표.</summary>
         OutOfBoard,

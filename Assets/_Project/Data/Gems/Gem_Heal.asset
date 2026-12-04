@@ -18,3 +18,4 @@ MonoBehaviour:
   iconColor: {r: 1, g: 1, b: 1, a: 1}
   icon: {fileID: 21300000, guid: 146f8f42bf35f3947bfbf43bd0c3b484, type: 3}
   spawnWeight: 20
+  effectCoefficient: 0.05

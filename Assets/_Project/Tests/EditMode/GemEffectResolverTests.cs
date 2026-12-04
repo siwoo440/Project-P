@@ -8,13 +8,12 @@ using ProjectP.Gameplay.Puzzle;
 namespace ProjectP.Tests.EditMode
 {
     /// <summary>
-    /// 보석 효과 계산 자동 테스트. 기획서 5.2 / 5.5 / 5.6
-    /// + 제안값(계수 1.0, 혼돈 최대 +2, 균형 최대 +3, 보석마다 반올림·최소 1,
-    ///   연속 +20%, 4연속 강공격·추가 회복 +50%, 지연 강화 +1, 균형 +1, 특수 보석 물리 ×3·마법 ×1.5 모든 적·회복 ×3·혼돈 +1 모든 적·균형 +2)
+    /// 연결의 순서, 소수점 피해와 회복, 강화, 정수 보너스, 피버 배율을 검증한다.
+    /// 계산을 비교하기 위한 고정 계수와 기획서 4.1의 실제 계수를 각각 사용한다.
     /// </summary>
     public class GemEffectResolverTests
     {
-        private static readonly CombatStats Stats = new CombatStats(physicalAttack: 10, magicAttack: 12, healPower: 8);
+        private static readonly CombatStats Stats = new CombatStats(physicalAttack: 10, magicAttack: 12, maxHealth: 8); // 계수 비교용 고정 스탯
 
         private static GemEffectSettings Settings(float physical = 1f, float magic = 1f, float heal = 1f, int maxNextTurn = 3) =>
             new GemEffectSettings(
@@ -27,7 +26,7 @@ namespace ProjectP.Tests.EditMode
 
         private static PathGem Special(GemType type) => new PathGem(type, isSpecial: true);
 
-        private static int[] Amounts(EffectSummary summary) => summary.Events.Select(effect => effect.Amount).ToArray();
+        private static decimal[] Amounts(EffectSummary summary) => summary.Events.Select(effect => effect.Amount).ToArray(); // 소수점 결과 목록
 
         // ---------------------------------------------------------------- 기본 효과 (8일차)
 
@@ -62,17 +61,17 @@ namespace ProjectP.Tests.EditMode
             Assert.AreEqual(22, summary.PhysicalDamage, "10 + 10×1.2 (2연속)");
             Assert.AreEqual(12, summary.MagicDamage);
             Assert.AreEqual(8, summary.Heal);
-            Assert.AreEqual(1, summary.Delay);
+            Assert.AreEqual(0, summary.Delay); // 혼돈 한 개로는 지연 없음
             Assert.AreEqual(1, summary.NextTurnActionPoints);
         }
 
         [Test]
-        public void Chaos_StopsAtMaxDelay()
+        public void Chaos_RequestsDelayOnEverySecondNormalGem() // 혼합 연결에서도 혼돈 두 개마다 지연 요청
         {
-            var summary = Resolve(GemType.Chaos, GemType.Chaos, GemType.Chaos);
+            var summary = Resolve(GemType.Chaos, GemType.Balance, GemType.Chaos, GemType.Chaos); // 혼합 경로의 일반 혼돈 세 개
 
-            Assert.AreEqual(2, summary.Delay, "혼돈 3개라도 한 번 연결에 최대 +2");
-            CollectionAssert.AreEqual(new[] { 1, 1, 0 }, Amounts(summary), "상한을 넘은 몫은 0");
+            Assert.AreEqual(1, summary.Delay); // 일반 혼돈 한 쌍의 지연 요청
+            CollectionAssert.AreEqual(new[] { 0m, 1m, 1m, 0m }, Amounts(summary)); // 효과의 연결 순서 확인
         }
 
         [Test]
@@ -83,12 +82,11 @@ namespace ProjectP.Tests.EditMode
         }
 
         [Test]
-        public void Rounding_IsPerGemHalfUp_AndAtLeastOne()
+        public void DamageAndHealing_KeepFractionsAndZero() // 스탯 계산값 보존 검증
         {
-            Assert.AreEqual(13, GemEffectResolver.Scaled(10, 1f, 1.25f), "12.5 → 13 (0.5는 올림)");
-            Assert.AreEqual(12, GemEffectResolver.Scaled(10, 1f, 1.24f), "12.4 → 12");
-            Assert.AreEqual(1, GemEffectResolver.Scaled(1, 0.1f, 1f), "0.1이어도 최소 1");
-            Assert.AreEqual(1, GemEffectResolver.Scaled(0, 1f, 1f), "스탯 0이어도 최소 1");
+            Assert.AreEqual(12.5m, GemEffectResolver.Scaled(10, 1f, 1.25f)); // 소수점 피해 보존
+            Assert.AreEqual(0.1m, GemEffectResolver.Scaled(1, 0.1f, 1f)); // 1 미만 효과 보존
+            Assert.AreEqual(0m, GemEffectResolver.Scaled(0, 1f, 1f)); // 스탯 0의 효과 없음
         }
 
         [Test]
@@ -157,18 +155,20 @@ namespace ProjectP.Tests.EditMode
         {
             var summary = Resolve(GemType.Heal, GemType.Heal, GemType.Heal, GemType.Heal);
 
-            // 8 + 9.6→10 + 11.2→11 + 12.8→13 = 42 → 추가 회복 21
-            CollectionAssert.AreEqual(new[] { 8, 10, 11, 13, 21 }, Amounts(summary));
-            Assert.AreEqual(63, summary.Heal);
+            CollectionAssert.AreEqual(new[] { 8m, 9.6m, 11.2m, 12.8m, 20.8m }, Amounts(summary)); // 회복과 콤보의 소수점 보존
+            Assert.AreEqual(62.4m, summary.Heal); // 소수점 전체 회복량
         }
 
         [Test]
-        public void FourChain_Chaos_AddsDelayBeyondNormalCap()
+        public void FourChain_Chaos_RequestsBonusWithinSharedTargetBudget() // 연속 강화와 일반 혼돈의 같은 적 상한
         {
             var summary = Resolve(GemType.Chaos, GemType.Chaos, GemType.Chaos, GemType.Chaos);
 
-            CollectionAssert.AreEqual(new[] { 1, 1, 0, 0, 1 }, Amounts(summary), "일반 혼돈은 +2에서 멈추고 지연 강화 +1은 따로");
-            Assert.AreEqual(3, summary.Delay);
+            CollectionAssert.AreEqual(new[] { 0m, 1m, 0m, 1m, 1m }, Amounts(summary)); // 일반 두 쌍과 연속 강화 지연 요청
+            var budget = new GemDelayBudget(2); // 적마다 턴당 최대 지연 2
+            Assert.AreEqual(2, summary.Events.Sum(e => budget.Apply(0, (int)e.Amount))); // 같은 적의 일반·콤보 지연 총량
+            Assert.AreEqual(1, budget.Apply(1, 1)); // 다른 적에게 적용 가능한 강화 지연
+            Assert.AreEqual(0, budget.Apply(0, 1)); // 강화 혼돈 전체 지연도 기존 대상에게는 상한 적용
         }
 
         [Test]
@@ -188,8 +188,7 @@ namespace ProjectP.Tests.EditMode
 
             Assert.AreEqual(GemType.Magic, summary.CreatedSpecial);
             Assert.AreEqual(1, summary.ComboCount, "5연속도 연속 강화는 한 번");
-            // 12 + 14.4→14 + 16.8→17 + 19.2→19 + 21.6→22 = 84 → 강공격 42
-            Assert.AreEqual(126, summary.MagicDamage);
+            Assert.AreEqual(126m, summary.MagicDamage); // 소수점 피해의 합과 강공격
         }
 
         [Test]
@@ -210,20 +209,20 @@ namespace ProjectP.Tests.EditMode
             var events = summary.Events;
 
             Assert.IsTrue(events.All(effect => effect.Source == EffectSource.Special));
-            Assert.AreEqual((GemEffectKind.PhysicalDamage, 30, EffectTarget.Single), (events[0].Kind, events[0].Amount, events[0].Target), "물리 10 × 3, 한 적");
-            Assert.AreEqual((GemEffectKind.MagicDamage, 18, EffectTarget.AllEnemies), (events[1].Kind, events[1].Amount, events[1].Target), "마법 12 × 1.5, 모든 적");
-            Assert.AreEqual((GemEffectKind.Heal, 24), (events[2].Kind, events[2].Amount), "회복력 8 × 3");
-            Assert.AreEqual((GemEffectKind.Delay, 1, EffectTarget.AllEnemies), (events[3].Kind, events[3].Amount, events[3].Target), "모든 적 행동 +1");
-            Assert.AreEqual((GemEffectKind.NextTurnActionPoints, 2), (events[4].Kind, events[4].Amount), "다음 턴 행동력 +2");
+            Assert.AreEqual((GemEffectKind.PhysicalDamage, 30m, EffectTarget.Single), (events[0].Kind, events[0].Amount, events[0].Target)); // 강화 물리 단일 공격
+            Assert.AreEqual((GemEffectKind.MagicDamage, 18m, EffectTarget.AllEnemies), (events[1].Kind, events[1].Amount, events[1].Target)); // 강화 마법 전체 공격
+            Assert.AreEqual((GemEffectKind.Heal, 24m), (events[2].Kind, events[2].Amount)); // 설정된 기본 회복량의 세 배
+            Assert.AreEqual((GemEffectKind.Delay, 1m, EffectTarget.AllEnemies), (events[3].Kind, events[3].Amount, events[3].Target)); // 강화 혼돈 전체 지연
+            Assert.AreEqual((GemEffectKind.NextTurnActionPoints, 2m), (events[4].Kind, events[4].Amount)); // 강화 균형 다음 턴 보너스
         }
 
         [Test]
-        public void SpecialGem_BreaksChain_AndGetsNoChainBonus()
+        public void SpecialGem_ContinuesSameTypeChainAndUsesItsMultiplier() // 강화 보석의 연속 처리 검증
         {
             var summary = Resolve(GemType.Physical, Special(GemType.Physical), GemType.Physical);
 
-            CollectionAssert.AreEqual(new[] { 10, 30, 10 }, Amounts(summary), "특수 보석을 사이에 두면 연속이 끊긴다");
-            CollectionAssert.AreEqual(new[] { 1f, 1f, 1f }, summary.ChainMultipliers.ToArray());
+            CollectionAssert.AreEqual(new[] { 10m, 36m, 14m }, Amounts(summary)); // 두 번째 강화 물리의 연속 배율과 세 번째 일반 배율
+            CollectionAssert.AreEqual(new[] { 1f, 1.2f, 1.4f }, summary.ChainMultipliers.ToArray()); // 경로의 실제 연속 배율
         }
 
         [Test]
@@ -234,10 +233,20 @@ namespace ProjectP.Tests.EditMode
         }
 
         [Test]
-        public void SpecialChaos_IsOutsideNormalCap_SpecialBalance_RespectsNextTurnCap()
+        public void Fever_ScalesOnlyDamageAndRecoveryIncludingSpecials() // 피버 영향 종류 검증
+        { // 피버 배율 테스트 시작
+            var path = new[] { new PathGem(GemType.Physical), Special(GemType.Magic), Special(GemType.Heal), Special(GemType.Chaos), Special(GemType.Balance) }; // 다섯 종류의 혼합 경로
+            var fever = GemEffectResolver.Resolve(path, new CombatStats(80, 100, 100), Settings(0.25f, 0.25f, 0.05f), _ => 1.5f); // 10일차 기획 수치와 피버 배율
+            CollectionAssert.AreEqual(new[] { 30m, 225m, 22.5m, 1m, 2m }, Amounts(fever)); // 피해·회복만 1.5배, 지연과 행동력 유지
+            Assert.AreEqual(1f, fever.Events[3].Multiplier); // 강화 혼돈의 정수 효과 배율
+            Assert.AreEqual(1f, fever.Events[4].Multiplier); // 강화 균형의 정수 효과 배율
+        } // 피버 배율 테스트 끝
+
+        [Test] // 정수 효과 상한 테스트
+        public void SpecialChaos_RequestsAllEnemies_SpecialBalanceRespectsNextTurnCap() // 강화 혼돈과 균형 결과표 확인
         {
             var chaos = Resolve(GemType.Chaos, GemType.Chaos, Special(GemType.Chaos));
-            Assert.AreEqual(3, chaos.Delay, "일반 +2 + 특수 +1");
+            Assert.AreEqual(2, chaos.Delay); // 일반 혼돈 두 개의 단일 지연과 강화 혼돈의 전체 지연
 
             var balance = Resolve(GemType.Balance, GemType.Balance, Special(GemType.Balance));
             Assert.AreEqual(3, balance.NextTurnActionPoints, "1 + 1 + (2 중 상한까지 1)");

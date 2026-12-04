@@ -18,11 +18,11 @@ namespace ProjectP.EditorTools
         // 기본값: 레거시 색 기준, 혼돈은 어두운 배경에서 보이도록 검정 대신 짙은 보라. 생성 가중치는 5종 균등.
         private static readonly GemDefault[] Defaults =
         {
-            new GemDefault(GemType.Physical, "물리", new Color32(229, 72, 77, 255), Color.white, UIAssetGenerator.IconPhysicalPath),
-            new GemDefault(GemType.Magic, "마법", new Color32(62, 142, 247, 255), Color.white, UIAssetGenerator.IconMagicPath),
-            new GemDefault(GemType.Heal, "회복", new Color32(48, 192, 122, 255), Color.white, UIAssetGenerator.IconHealPath),
-            new GemDefault(GemType.Chaos, "혼돈", new Color32(107, 63, 196, 255), Color.white, UIAssetGenerator.IconChaosPath),
-            new GemDefault(GemType.Balance, "균형", new Color32(233, 228, 212, 255), new Color32(42, 47, 69, 255), UIAssetGenerator.IconBalancePath)
+            new GemDefault(GemType.Physical, "물리", new Color32(229, 72, 77, 255), Color.white, UIAssetGenerator.IconPhysicalPath, 0.25f), // 기본 물리 계수
+            new GemDefault(GemType.Magic, "마법", new Color32(62, 142, 247, 255), Color.white, UIAssetGenerator.IconMagicPath, 0.25f), // 기본 마법 계수
+            new GemDefault(GemType.Heal, "회복", new Color32(48, 192, 122, 255), Color.white, UIAssetGenerator.IconHealPath, 0.05f), // 기본 최대 체력 회복 계수
+            new GemDefault(GemType.Chaos, "혼돈", new Color32(107, 63, 196, 255), Color.white, UIAssetGenerator.IconChaosPath, 1f), // 별도 지연 설정 사용
+            new GemDefault(GemType.Balance, "균형", new Color32(233, 228, 212, 255), new Color32(42, 47, 69, 255), UIAssetGenerator.IconBalancePath, 1f) // 별도 행동력 설정 사용
         };
 
         public static void Run()
@@ -74,6 +74,7 @@ namespace ProjectP.EditorTools
                 serialized.FindProperty("color").colorValue = entry.Color;
                 serialized.FindProperty("iconColor").colorValue = entry.IconColor;
                 serialized.FindProperty("spawnWeight").intValue = 20;
+                serialized.FindProperty("effectCoefficient").floatValue = entry.Coefficient; // 생성한 에셋에 기본 계수 저장
             }
 
             var icon = serialized.FindProperty("icon");
@@ -85,13 +86,14 @@ namespace ProjectP.EditorTools
 
         private readonly struct GemDefault
         {
-            public GemDefault(GemType type, string name, Color color, Color iconColor, string iconPath)
+            public GemDefault(GemType type, string name, Color color, Color iconColor, string iconPath, float coefficient) // 기본 보석 데이터와 효과 계수
             {
                 Type = type;
                 Name = name;
                 Color = color;
                 IconColor = iconColor;
                 IconPath = iconPath;
+                Coefficient = coefficient; // 초기 효과 계수 저장
             }
 
             public GemType Type { get; }
@@ -99,6 +101,7 @@ namespace ProjectP.EditorTools
             public Color Color { get; }
             public Color IconColor { get; }
             public string IconPath { get; }
+            public float Coefficient { get; } // 새 보석의 초기 효과 계수
         }
     }
 }

@@ -6,7 +6,7 @@ using ProjectP.Gameplay.Puzzle;
 
 namespace ProjectP.Tests.EditMode
 {
-    /// <summary>동일 종류 연속 규칙 자동 테스트. 기획서 5.5 / 5.6 + 제안값(상한 없음, 특수 보석은 연속을 끊음, 한 번 연결에 특수 보석 1개)</summary>
+    /// <summary>같은 종류의 일반·강화 보석 연속 및 강화 보석 생성 규칙 검증.</summary>
     public class ChainBonusTests
     {
         private const float Step = 0.2f;
@@ -48,12 +48,12 @@ namespace ProjectP.Tests.EditMode
         }
 
         [Test]
-        public void SpecialGem_BreaksRun_AndHasNoBonus()
+        public void SpecialGem_OfSameType_ContinuesRunAndGetsBonus() // 같은 종류 강화 보석의 연속 검증
         {
             var gems = new[] { new PathGem(GemType.Physical), Special(GemType.Physical), new PathGem(GemType.Physical) };
 
-            Assert.AreEqual(2, ChainBonus.FindRuns(gems).Count, "특수 보석은 구간에 들어가지 않는다");
-            CollectionAssert.AreEqual(new[] { 1f, 1f, 1f }, ChainBonus.Multipliers(gems, Step));
+            Assert.AreEqual(3, ChainBonus.FindRuns(gems).Single().Length); // 한 구간에 세 보석 포함
+            CollectionAssert.AreEqual(new[] { 1f, 1.2f, 1.4f }, ChainBonus.Multipliers(gems, Step)); // 두 번째와 세 번째 보석 배율
         }
 
         [Test]

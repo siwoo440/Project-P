@@ -21,7 +21,7 @@ base() {
 }
 { base; find Scripts -name "*.cs" -not -path "*/Dev/Editor/*" | sed 's|^|"|;s|$|"|'; } > "$OUT/runtime.rsp"
 { base; echo "\"-r:$OUT/ProjectP.Runtime.dll\""; find Scripts/Dev/Editor -name "*.cs" | sed 's|^|"|;s|$|"|'; } > "$OUT/editor.rsp"
-{ base; echo "\"-r:$OUT/ProjectP.Runtime.dll\""; echo "\"-r:$NUNIT\""; echo "\"-r:$SHIM\""; find Tests -name "*.cs" | sed 's|^|"|;s|$|"|'; } > "$OUT/tests.rsp"
+{ base; echo "\"-r:$OUT/ProjectP.Runtime.dll\""; echo "\"-r:$NUNIT\""; echo "\"-r:$SHIM\""; echo "\"-r:$SA/UnityEngine.TestRunner.dll\""; echo "\"-r:$SA/UnityEditor.TestRunner.dll\""; find Tests -name "*.cs" | sed 's|^|"|;s|$|"|'; } > "$OUT/tests.rsp"  # 씬 통합 테스트 컴파일 참조
 
 fail=0
 run() {
@@ -41,6 +41,6 @@ run "테스트"         "@$OUT/tests.rsp" -define:UNITY_EDITOR -define:UNITY_INC
 echo '{ "runtimeOptions": { "tfm": "net6.0", "framework": { "name": "Microsoft.NETCore.App", "version": "6.0.0" }, "rollForward": "LatestMinor" } }' > "$OUT/Runner.runtimeconfig.json"
 
 echo "----- 테스트 실행 (Unity 없이) -----"
-"$DOTNET" "$OUT/Runner.dll" "$OUT/ProjectP.Tests.dll" "$OUT" "$(dirname "$NUNIT")" "$U/Managed/UnityEngine" "$(dirname "$SHIM")" \
+"$DOTNET" "$OUT/Runner.dll" "$OUT/ProjectP.Tests.dll" "$OUT" "$(dirname "$NUNIT")" "$U/Managed/UnityEngine" "$(dirname "$SHIM")" "$SA" \
   | { iconv -f cp949 -t utf-8 2>/dev/null || cat; }
 exit "${PIPESTATUS[0]}"

@@ -12,9 +12,9 @@ namespace ProjectP.EditorTools
 {
     /// <summary>
     /// Dev_PuzzleTest 화면 조립. 기획서 12.15
-    /// 실제 퍼즐 부품(PuzzleManager·BoardView·BoardInput·ConnectionView·ActionPointView·CancelZone)을 그대로 쓰고,
+    /// 실제 퍼즐 입력과 피버 HUD를 그대로 쓰고,
     /// 개발용 제어(재생성·시드·분포·연결 기록·턴·행동력 조정)만 덧붙인다.
-    /// 보드는 실제 HUD처럼 화면 중앙 하단(기획서 9.3), 행동력은 보드 상단 중앙(기획서 9.5), 취소 영역은 보드 양옆에 둔다.
+    /// 보드는 화면 중앙 하단, 피버 게이지는 화면 상단 중앙에 둔다.
     /// </summary>
     internal static class PuzzleTestBuilder
     {
@@ -32,9 +32,6 @@ namespace ProjectP.EditorTools
         private const float CardY = 282f;
         private const float CardGap = 620f;
 
-        // 보드 카드 가장자리에서 이만큼 떨어진 바깥부터 취소 영역이다. 보드 끝 칸을 긋다가 잘못 취소되지 않게 여유를 둔다.
-        private const float CancelZoneGap = 24f;
-
         // 취소 상태 표시: 화면 가장자리(안쪽 5% 구간)만 옅게 붉어진다.
         private const float CancelVignetteAlpha = 0.25f;
 
@@ -44,7 +41,7 @@ namespace ProjectP.EditorTools
         };
 
         [MenuItem("Project P/Rebuild/Dev_PuzzleTest UI")]
-        private static void Menu() => Build(UIFactory.Load());
+        public static void Rebuild() => Build(UIFactory.Load()); // 메뉴와 배치 검증의 조립 진입점
 
         public static void Build(UIFactory ui)
         {
@@ -63,7 +60,7 @@ namespace ProjectP.EditorTools
             var panel = root.AddComponent<PuzzleTestPanel>();
             ui.Background(root.transform);
 
-            var top = BuildTopBar(ui, root.transform);
+            var top = BuildTopBar(ui, root.transform, puzzle); // 상단 턴 제어와 피버 게이지 조립
             var (seedText, seedInput, seedButton, regenerateButton) = BuildSeedCard(ui, root.transform);
             var (statusText, logText) = BuildLogCard(ui, root.transform);
 
@@ -114,13 +111,8 @@ namespace ProjectP.EditorTools
             // 행동력: 보드 상단 중앙, 카드 윗변에 걸친다.
             BuildActionPointTab(ui, root.transform, puzzle, cardY + cardSize.y / 2f);
 
-            // 취소 영역: 보드 양옆 바깥 전체(화면 끝까지, 위아래 전체). 보이지 않는다.
-            var zoneInset = cardSize.x / 2f + CancelZoneGap;
-            var leftZone = BuildCancelZone(root.transform, "CancelZoneLeft", -zoneInset, pivotX: 1f);
-            var rightZone = BuildCancelZone(root.transform, "CancelZoneRight", zoneInset, pivotX: 0f);
-
             var hint = ui.Text("Hint", root.transform,
-                "드래그해 잇고 놓으면 사용  ·  1개만 놓아도 턴 소모  ·  보드 양옆 바깥에서 화면이 붉어질 때 놓으면 취소  ·  우클릭 / ESC 취소",
+                "2개 이상 잇고 보드 안에서 놓기  ·  보드 밖에 놓기 / 우클릭 / ESC는 취소  ·  이전 보석으로 되돌리기", // 최신 경로 조작 안내
                 20f, theme.textSecondary);
             UIFactory.AnchorBottom(hint.rectTransform, new Vector2(1700f, 28f), 4f);
 
@@ -130,7 +122,6 @@ namespace ProjectP.EditorTools
             // 취소 상태 표시: 화면 맨 위에 겹치는 붉은 막. 입력은 막지 않는다.
             var cancelOverlay = BuildCancelOverlay(ui, root.transform);
             UIFactory.Wire(input, ("puzzle", puzzle), ("boardView", boardView), ("cancelOverlay", cancelOverlay));
-            UIFactory.WireArray(input, "cancelZones", new Object[] { leftZone, rightZone });
 
             UIFactory.Wire(puzzle, ("boardView", boardView));
             UIFactory.Wire(panel,
@@ -178,7 +169,7 @@ namespace ProjectP.EditorTools
             public TMP_Text BaseValue { get; }
         }
 
-        private static TopBar BuildTopBar(UIFactory ui, Transform parent)
+        private static TopBar BuildTopBar(UIFactory ui, Transform parent, PuzzleManager puzzle) // 상단 HUD 조립
         {
             var theme = ui.Theme;
             var bar = UIFactory.Image("TopBar", parent, null, theme.surface);
@@ -203,7 +194,9 @@ namespace ProjectP.EditorTools
             var turn = ui.Text("Turn", bar.transform, "턴 1  ·  연결 가능", 30f, theme.textPrimary, FontStyles.Bold, TextAlignmentOptions.MidlineLeft);
             UIFactory.Anchor(turn.rectTransform, new Vector2(0f, 0.5f), new Vector2(560f, 60f), new Vector2(386f, 0f));
 
-            // 오른쪽: 기본 행동력 −/+ · 자동 다음 턴 · 다음 턴
+            BuildFeverGauge(ui, bar.transform, puzzle); // 상단 중앙에 피버 배치
+
+            // 오른쪽: 기본 행동력 −/+ · 자동 다음 턴 · 턴 넘기기
             var controls = UIFactory.Rect("TurnControls", bar.transform);
             UIFactory.Anchor(controls, new Vector2(1f, 0.5f), new Vector2(790f, 56f), new Vector2(-40f, 0f));
             UIFactory.Row(controls, 14f, TextAnchor.MiddleRight);
@@ -224,11 +217,21 @@ namespace ProjectP.EditorTools
 
             var autoTurn = ui.Toggle("AutoNextTurn", controls, "자동 다음 턴", new Vector2(210f, 40f));
 
-            var nextTurn = ui.Button("NextTurnButton", controls, "다음 턴", ButtonStyle.Primary, 26f);
+            var nextTurn = ui.Button("NextTurnButton", controls, "턴 넘기기", ButtonStyle.Primary, 26f); // 플레이어 턴의 기본 버튼 문구
             ((RectTransform)nextTurn.transform).sizeDelta = new Vector2(170f, 56f);
 
             return new TopBar(turn, nextTurn, autoTurn, minus, plus, value);
         }
+
+        private static void BuildFeverGauge(UIFactory ui, Transform parent, PuzzleManager puzzle) // 피버 화면 조립
+        { // 게이지 조립 시작
+            var label = ui.Text("FeverLabel", parent, "피버 0 / 100", 24f, ui.Theme.accent, FontStyles.Bold); // 초기 피버 충전 안내
+            UIFactory.Anchor(label.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(258f, 36f), new Vector2(0f, 15f)); // 상단 중앙 피버 문구
+            var (track, fill) = ui.Bar("FeverGauge", parent, new Vector2(250f, 12f), ui.Theme.accent); // 게이지 바탕과 채움
+            UIFactory.Anchor(track, new Vector2(0.5f, 0.5f), track.sizeDelta, new Vector2(0f, -14f)); // 문구 아래 게이지 배치
+            var view = track.gameObject.AddComponent<FeverGaugeView>(); // 재사용 가능한 게이지 컴포넌트
+            UIFactory.Wire(view, ("puzzle", puzzle), ("fill", fill), ("label", label)); // 퍼즐 상태와 화면 부품 연결
+        } // 게이지 조립 끝
 
         // ---------------------------------------------------------------- 상단 카드
 
@@ -437,7 +440,7 @@ namespace ProjectP.EditorTools
             var previewHeight = side.Height - MainPanelHeight - SideGap;
             BuildPreviewPanel(ui, root.transform, puzzle, new Vector2(SideWidth, previewHeight), new Vector2(-side.X, side.Bottom + previewHeight / 2f));
 
-            var statNames = new[] { "물리 공격", "마법 공격", "회복력" };
+            var statNames = new[] { "물리 공격", "마법 공격", "최대 체력" }; // 보석 효과가 참조하는 임시 스탯
             var statTexts = new Object[3];
             var minusButtons = new Object[3];
             var plusButtons = new Object[3];
@@ -613,7 +616,7 @@ namespace ProjectP.EditorTools
             // 합계 2×2: 피해 · 회복 / 지연 · 행동력
             var damage = TotalCell(ui, active, "피해", new Color32(255, 110, 110, 255), new Vector2(24f, -208f));
             var heal = TotalCell(ui, active, "회복", new Color32(80, 220, 150, 255), new Vector2(150f, -208f));
-            var delay = TotalCell(ui, active, "지연", new Color32(180, 150, 255, 255), new Vector2(24f, -242f));
+            var delay = TotalCell(ui, active, "지연 요청", new Color32(180, 150, 255, 255), new Vector2(24f, -242f)); // 적별 상한 적용 전 미리보기
             var actionPoints = TotalCell(ui, active, "행동력", theme.accentSecondary, new Vector2(150f, -242f));
 
             var bonus = ui.Text("Bonus", active, "-", 19f, theme.accent, FontStyles.Bold, TextAlignmentOptions.MidlineLeft);
@@ -661,21 +664,6 @@ namespace ProjectP.EditorTools
             var (bar, fill) = ui.Bar("HpBar", panel, new Vector2(252f, 18f), fillColor);
             UIFactory.AnchorTop(bar, new Vector2(252f, 18f), 108f);
             return (value, bar, fill);
-        }
-
-        /// <summary>
-        /// 보이지 않는 취소 영역. 보드 가장자리 바깥(inset)에서 화면 끝까지, 위아래 전체를 덮는다.
-        /// 화면 비율이 달라도 보드 기준으로 붙도록 가운데에 고정하고 바깥쪽으로 넉넉히 늘린다.
-        /// </summary>
-        private static CancelZone BuildCancelZone(Transform parent, string name, float inset, float pivotX)
-        {
-            var zone = UIFactory.Rect(name, parent);
-            zone.anchorMin = new Vector2(0.5f, 0f);
-            zone.anchorMax = new Vector2(0.5f, 1f);
-            zone.pivot = new Vector2(pivotX, 0.5f);
-            zone.sizeDelta = new Vector2(4000f, 0f);
-            zone.anchoredPosition = new Vector2(inset, 0f);
-            return zone.gameObject.AddComponent<CancelZone>();
         }
 
         /// <summary>취소 상태에서 화면 가장자리를 옅게 붉게 물들이는 막.</summary>

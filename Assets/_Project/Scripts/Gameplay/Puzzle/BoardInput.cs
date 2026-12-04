@@ -7,9 +7,8 @@ namespace ProjectP.Gameplay.Puzzle
     /// <summary>
     /// 보드 마우스 입력. 기획서 5.3 / 9.6
     ///
-    /// - 왼쪽 버튼을 누른 채 드래그해 경로를 만들고, 놓는 순간 턴을 쓴다(보드 밖에서 놓아도 동일).
-    /// - 보이지 않는 취소 영역(CancelZone)에서 놓거나, 드래그 중 우클릭 또는 ESC를 누르면 턴을 쓰지 않고 취소한다.
-    ///   드래그 중 포인터가 취소 영역에 들어가면 CancelOverlay로 화면을 살짝 붉게 물들여 알린다.
+    /// - 왼쪽 버튼을 누른 채 드래그하고 보드 안에서 놓아 경로를 확정한다.
+    /// - 보드 바깥에서 놓거나 우클릭·ESC를 누르면 턴을 유지한다. 바깥에서는 취소 표시를 켠다.
     /// - 칸마다 버튼을 두지 않고 보드 영역 하나에서 마우스 위치를 계산해 칸을 찾는다.
     ///   칸 중심의 hitRatio 원 안에 들어가야 선택되므로 대각선으로 그을 때 옆 칸이 잘못 잡히지 않는다.
     /// 이 오브젝트에는 입력을 받을 투명 Graphic(raycastTarget)이 있어야 한다.
@@ -20,7 +19,6 @@ namespace ProjectP.Gameplay.Puzzle
         [SerializeField] private PuzzleManager puzzle;
         [SerializeField] private BoardView boardView;
         [SerializeField, Range(0.5f, 1f)] private float hitRatio = 0.8f;
-        [SerializeField] private CancelZone[] cancelZones = new CancelZone[0];
         [SerializeField] private CancelOverlay cancelOverlay;
 
         private RectTransform rect;
@@ -43,11 +41,28 @@ namespace ProjectP.Gameplay.Puzzle
         {
             if (!dragging || eventData.button != PointerEventData.InputButton.Left) return;
 
-            ShowCancelState(IsOverCancelZone(eventData));
-            if (!TryGetBoardPoint(eventData, out var point)) return;
+            if (!TryGetBoardPoint(eventData, out var point)) return; // 현재 위치 변환
+            ShowCancelState(!boardView.Layout.ContainsPoint(point.x, point.y)); // 보드 바깥 취소 표시
+            ExtendToPoint(point); // 현재 위치까지 경로 추적
+        } // 드래그 처리 끝
+
+        private void ExtendToPoint(Vector2 point) // 마지막 위치부터 현재 위치까지 경로 추적
+        { // 경로 추적 시작
+            var layout = boardView.Layout; // 현재 보드 배치
+            var path = puzzle.Connection; // 이미 선택한 경로
+            if (layout.TryHit(point.x, point.y, hitRatio, out var closest)) // 현재 포인터에 가장 가까운 판정 칸
+            { // 기존 경로 직접 되돌리기 확인
+                for (var i = path.Count - 2; i >= 0; i--) // 마지막 칸을 제외한 이전 선택 검색
+                { // 이전 선택 비교 시작
+                    if (path[i] != closest) continue; // 포인터 아래의 칸만 비교
+                    puzzle.ExtendConnection(closest); // 가장 가까운 이전 칸으로 한 번에 복귀
+                    lastPoint = point; // 다음 이동의 시작 위치 갱신
+                    return; // 건너간 중간 칸의 추가 선택 방지
+                } // 이전 선택 비교 끝
+            } // 기존 경로 확인 끝
 
             // 한 프레임에 여러 칸을 건너뛰어도 지나간 칸을 순서대로 처리한다.
-            foreach (var position in boardView.Layout.HitsAlong(lastPoint.x, lastPoint.y, point.x, point.y, hitRatio))
+            foreach (var position in layout.HitsAlong(lastPoint.x, lastPoint.y, point.x, point.y, hitRatio)) // 빠른 드래그 경로 추적
             {
                 puzzle.ExtendConnection(position);
             }
@@ -59,10 +74,15 @@ namespace ProjectP.Gameplay.Puzzle
         {
             if (!dragging || eventData.button != PointerEventData.InputButton.Left) return;
 
-            var overCancelZone = IsOverCancelZone(eventData);
+            var insideBoard = TryGetBoardPoint(eventData, out var point) && boardView.Layout.ContainsPoint(point.x, point.y); // 놓기 위치의 보드 경계 판정
             dragging = false;
             ShowCancelState(false);
-            puzzle.EndConnection(overCancelZone);
+            if (insideBoard) // 확정 가능한 위치에서만 마지막 이동 반영
+            { // 놓기 직전 경로 확인 시작
+                ExtendToPoint(point); // 드래그 콜백 없이 들어온 마지막 이동 반영
+            } // 놓기 직전 경로 확인 끝
+
+            puzzle.EndConnection(!insideBoard); // 바깥 경로는 취소로 전달
         }
 
         private void Update()
@@ -86,16 +106,6 @@ namespace ProjectP.Gameplay.Puzzle
             dragging = false;
             ShowCancelState(false);
             puzzle.CancelConnection();
-        }
-
-        private bool IsOverCancelZone(PointerEventData eventData)
-        {
-            foreach (var zone in cancelZones)
-            {
-                if (zone != null && zone.Contains(eventData.position, eventData.pressEventCamera)) return true;
-            }
-
-            return false;
         }
 
         private void ShowCancelState(bool visible)

@@ -33,7 +33,6 @@ namespace ProjectP.Gameplay.Puzzle
             puzzle.TurnStateChanged += Refresh;
             puzzle.ConnectionChanged += OnConnectionChanged;
             puzzle.ConnectionConfirmed += OnConnectionEnded;
-            puzzle.ConnectionWasted += OnConnectionEnded;
             puzzle.ConnectionCanceled += OnConnectionCanceled;
             Refresh();
         }
@@ -43,7 +42,6 @@ namespace ProjectP.Gameplay.Puzzle
             puzzle.TurnStateChanged -= Refresh;
             puzzle.ConnectionChanged -= OnConnectionChanged;
             puzzle.ConnectionConfirmed -= OnConnectionEnded;
-            puzzle.ConnectionWasted -= OnConnectionEnded;
             puzzle.ConnectionCanceled -= OnConnectionCanceled;
         }
 

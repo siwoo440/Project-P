@@ -13,8 +13,8 @@ namespace ProjectP.Gameplay.Puzzle
     ///
     /// 한 턴의 흐름:
     ///   턴 시작(행동력 계산) → 드래그로 경로 작성(행동력만큼) → 놓기
-    ///   ├ 취소 영역에서 놓기 / 우클릭·ESC → 취소, 턴 유지
-    ///   ├ 2개 미만으로 놓기 → 효과 없이 턴 소모
+    ///   ├ 보드 밖에서 놓기 / 우클릭·ESC / 2개 미만 → 취소, 턴 유지
+    ///   ├ 턴 넘기기 → 효과와 보드 갱신 없이 턴 소모
     ///   └ 2개 이상으로 놓기 → 효과 계산(연속 배율·연속 강화) → 보석 제거·낙하·보충(5연속이면 마지막 칸에 특수 보석) → 턴 소모
     ///   → (자동 다음 턴이면) 다음 턴 시작
     /// 실제 게임에서 다음 턴은 13일차 TurnManager가 적 행동 뒤에 시작한다.
@@ -55,6 +55,9 @@ namespace ProjectP.Gameplay.Puzzle
         public int ActionPointLimit => turn?.ActionPoints.Current ?? 0;
         public int BaseActionPoints => turn?.ActionPoints.Base ?? 0;
         public int NextTurnBonus => turn?.ActionPoints.NextTurnBonus ?? 0;
+        public int FeverGauge => turn?.FeverGauge ?? 0; // HUD용 피버 게이지
+        public int FeverTurnsRemaining => turn?.FeverTurnsRemaining ?? 0; // HUD용 피버 남은 턴
+        public int MaxGemDelay => effectSettings?.MaxDelay ?? 0; // 적별 보석 지연 상한
 
         /// <summary>이번 턴 행동력 중 보너스로 늘어난 몫.</summary>
         public int ActionPointBonus => turn?.ActionPoints.AppliedBonus ?? 0;
@@ -91,10 +94,9 @@ namespace ProjectP.Gameplay.Puzzle
         /// <summary>새 턴이 시작될 때 턴 번호와 함께 호출된다.</summary>
         public event Action<int> TurnStarted;
 
-        /// <summary>2개 미만으로 놓아 효과 없이 턴만 소모했을 때.</summary>
-        public event Action<IReadOnlyList<BoardPosition>> ConnectionWasted;
+        public event Action TurnPassed; // 턴 넘기기 알림
 
-        /// <summary>취소 영역에서 놓았거나 우클릭·ESC로 취소했을 때. 턴은 유지된다.</summary>
+        /// <summary>보드 밖에서 놓거나 최소 연결 수에 못 미치거나 우클릭·ESC로 취소한 경우의 턴 유지 알림.</summary>
         public event Action ConnectionCanceled;
 
         private void Start()
@@ -149,7 +151,7 @@ namespace ProjectP.Gameplay.Puzzle
         /// <summary>다음 턴을 시작한다. 행동력을 새로 계산하고 보드 조작을 연다.</summary>
         public void StartTurn()
         {
-            if (turn == null || IsResolving) return;
+            if (turn == null || IsResolving || turn.CanAct) return; // 진행 중인 턴의 중복 시작 방지
 
             CancelConnection();
             turn.StartTurn();
@@ -187,35 +189,38 @@ namespace ProjectP.Gameplay.Puzzle
             return result;
         }
 
-        /// <summary>손을 뗐을 때. 취소 영역이면 취소, 아니면 개수에 따라 사용하거나 턴만 소모한다.</summary>
-        public void EndConnection(bool overCancelZone)
+        /// <summary>보드 안에서 최소 개수 이상으로 놓은 경로만 확정한다.</summary>
+        public void EndConnection(bool outsideBoard) // 보드 경계를 기준으로 연결 종료
         {
-            if (path == null || !path.IsActive) return;
+            if (!CanAct || path == null || !path.IsActive) return; // 유효한 입력 경로 확인
 
-            switch (PuzzleTurn.DecideRelease(path.Count, path.MinLength, overCancelZone))
+            switch (PuzzleTurn.DecideRelease(path.Count, path.MinLength, outsideBoard)) // 보드 안 최소 연결만 확정
             {
                 case ReleaseOutcome.Canceled:
                     path.Cancel();
                     ConnectionCanceled?.Invoke();
                     break;
 
-                case ReleaseOutcome.Wasted:
-                    var wasted = path.Positions.ToList();
-                    path.Cancel();
-                    turn.MarkActed();
-                    ConnectionWasted?.Invoke(wasted);
-                    FinishAction();
-                    break;
-
                 case ReleaseOutcome.Confirmed:
                     path.TryConfirm(out var confirmed);
                     turn.MarkActed();
+                    IsResolving = true; // 효과 전달 중 새로운 턴이나 입력 방지
                     ConnectionConfirmed?.Invoke(confirmed);
                     var summary = ApplyEffects(confirmed);
+                    turn.ChargeFever(confirmed.Count, summary.ComboCount); // 확정 경로의 피버 게이지 충전
                     Resolve(confirmed, summary.CreatedSpecial);
                     break;
             }
         }
+
+        public void PassTurn() // 보드 갱신 없는 턴 넘기기
+        { // 턴 넘기기 시작
+            if (!CanAct) return; // 이미 소비한 턴의 중복 처리 방지
+            CancelConnection(); // 확정 전 경로 취소
+            turn.MarkActed(); // 이번 턴의 행동 소비
+            TurnPassed?.Invoke(); // UI와 턴 기록에 결과 전달
+            FinishAction(); // 다음 턴 대기 또는 시작
+        } // 턴 넘기기 끝
 
         /// <summary>우클릭·ESC 취소. 기획서 5.3 — 턴은 유지된다.</summary>
         public void CancelConnection()
@@ -246,8 +251,8 @@ namespace ProjectP.Gameplay.Puzzle
         public EffectSummary PreviewEffects() =>
             path != null && path.IsActive && path.Count > 0 && effectSettings != null ? Evaluate(path.Positions) : null;
 
-        private EffectSummary Evaluate(IReadOnlyList<BoardPosition> positions) =>
-            GemEffectResolver.Resolve(positions.Select(Board.GetPathGem).ToList(), Stats, effectSettings);
+        private EffectSummary Evaluate(IReadOnlyList<BoardPosition> positions) => // 미리보기와 확정 공통 계산
+            GemEffectResolver.Resolve(positions.Select(Board.GetPathGem).ToList(), Stats, effectSettings, _ => turn.FeverMultiplier); // 현재 턴의 피버 배율 전달
 
         /// <summary>
         /// 사용한 보석을 없애고 남은 보석을 내린 뒤 위에서 새 보석을 채운다. 기획서 5.1
@@ -255,7 +260,6 @@ namespace ProjectP.Gameplay.Puzzle
         /// </summary>
         private void Resolve(IReadOnlyList<BoardPosition> used, GemType? createdSpecial)
         {
-            IsResolving = true;
             TurnStateChanged?.Invoke();
 
             var removed = used;
