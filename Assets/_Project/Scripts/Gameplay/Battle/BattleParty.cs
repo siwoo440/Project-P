@@ -110,9 +110,9 @@ namespace ProjectP.Gameplay.Battle // 전투 파티 영역
 
         private static bool ApplyDamage(BattleEncounter battle, int slot, SkillData data, CharacterStats stats, decimal power) // 스킬 사용자의 공격력으로 피해 계산
         { // 대표 공격 적용 시작
-            var attack = data.DamageType == SkillDamageType.Physical ? stats.PhysicalAttack : stats.MagicAttack; // 타입에 맞는 사용자의 공격력
             var bonus = slot == 0 ? battle.Player.AttackMultiplier : 1m; // 메인에게 걸린 공격력 상태 효과
-            return battle.ApplySkillDamage(data.TargetType, data.DamageType, attack * power * bonus); // 공통 적 피해 계산에 적용
+            var amount = BattleVitals.ScaledAttack(stats, data.DamageType, power * bonus); // 타입에 맞는 사용자의 공격력과 계수
+            return battle.ApplySkillDamage(data.TargetType, data.DamageType, amount); // 방어를 포함한 공통 적 피해 계산에 적용
         } // 대표 공격 적용 끝
 
         private static bool ApplyHeal(BattleEncounter battle, decimal amount) // 사용자 스탯으로 메인 체력 회복

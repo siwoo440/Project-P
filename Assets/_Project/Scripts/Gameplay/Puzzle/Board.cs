@@ -15,6 +15,7 @@ namespace ProjectP.Gameplay.Puzzle
     {
         private readonly GemType[] cells;
         private readonly bool[] special;
+        private readonly int[] lockTurns; // 보석에 남아 있는 잠금 턴
 
         public Board(int rows, int columns)
         {
@@ -25,6 +26,7 @@ namespace ProjectP.Gameplay.Puzzle
             Columns = columns;
             cells = new GemType[rows * columns];
             special = new bool[rows * columns];
+            lockTurns = new int[rows * columns]; // 첫 보드의 모든 보석은 잠금 없음
         }
 
         public int Rows { get; }
@@ -41,6 +43,22 @@ namespace ProjectP.Gameplay.Puzzle
         public bool IsSpecial(BoardPosition position) => special[ToIndex(position)];
 
         public void SetSpecial(BoardPosition position, bool isSpecial) => special[ToIndex(position)] = isSpecial;
+
+        public bool IsLocked(BoardPosition position) => LockTurns(position) > 0; // 현재 보석의 연결 잠금 여부
+
+        public int LockTurns(BoardPosition position) => lockTurns[ToIndex(position)]; // 남은 플레이어 잠금 턴
+
+        public void SetLockTurns(BoardPosition position, int turns) => lockTurns[ToIndex(position)] = Math.Max(0, turns); // 잠금 적용 또는 낙하 후 정보 복사
+
+        public bool AdvanceLocks() // 플레이어 행동을 마친 뒤 모든 잠금 턴 차감
+        { // 잠금 턴 갱신 시작
+            var released = false; // 화면에서 잠금 표시 제거 여부
+            for (var i = 0; i < lockTurns.Length; i++) // 보드의 잠금 상태 순회
+            { // 각 보석 잠금 확인 시작
+                if (lockTurns[i] > 0 && --lockTurns[i] == 0) released = true; // 남은 마지막 잠금 턴의 종료
+            } // 각 보석 잠금 확인 끝
+            return released; // 표시가 바뀐 보석이 있는지 반환
+        } // 잠금 턴 갱신 끝
 
         public PathGem GetPathGem(BoardPosition position) => new PathGem(this[position], IsSpecial(position));
 

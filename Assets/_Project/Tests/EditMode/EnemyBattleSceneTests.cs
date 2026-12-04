@@ -100,6 +100,8 @@ namespace ProjectP.Tests.EditMode // 적 에셋과 개발 씬 검증
             battleMode.onClick.Invoke(); // 실제 전투 턴 시작
             Assert.IsTrue(puzzle.CanAct); // 첫 플레이어 턴 이후 보석 입력 가능
             Assert.AreEqual(1, puzzle.TurnNumber); // 첫 보드 턴 확인
+            var health = GameObject.Find("TargetStats").GetComponent<TMP_Text>(); // 실제 메인 체력 표시
+            var entryHealth = health.text; // 진입 체력과 시작 보호막 문구
             cards[1].GetComponent<Button>().onClick.Invoke(); // HP 400 마법형을 직접 현재 대상으로 선택
             var accent = (Color)new Color32(242, 193, 78, 255); // 선택 테두리 색
             Assert.AreEqual(accent, cards[1].transform.Find("Border").GetComponent<Image>().color); // 선택한 마법형 강조
@@ -150,10 +152,48 @@ namespace ProjectP.Tests.EditMode // 적 에셋과 개발 씬 검증
             advance.onClick.Invoke(); // 다음 플레이어 턴 시작
             Assert.That(skillText.text, Does.Contain("2턴")); // 다음 턴의 쿨타임 1 차감
             Assert.IsTrue(supportSkill.interactable); // 새 턴에서 다른 대표 스킬 사용 가능
+            Assert.AreNotEqual(entryHealth, health.text); // 행동 카운트가 0인 적들의 실제 피해 처리
+
+            for (var turn = 3; turn <= 4; turn++) // 방해형의 두 번째 행동이 준비되는 턴까지
+            { // 예정된 적 행동 진행 시작
+                advance.onClick.Invoke(); // 보석을 쓰지 않고 플레이어 행동 종료
+                advance.onClick.Invoke(); // 적의 실제 스킬 처리
+            } // 예정된 적 행동 진행 끝
+
+            var locked = LockedGems(puzzle.Board); // 방해형 스킬로 잠긴 실제 칸
+            Assert.AreEqual(2, locked.Length); // 보드 에셋의 잠금 개수 확인
+            Assert.IsFalse(puzzle.BeginConnection(locked[0])); // 다음 플레이어 턴의 잠금 입력 차단
+            var lockMark = GameObject.Find($"Cell {locked[0].Row},{locked[0].Column}").transform.Find("GemLock"); // 잠긴 칸의 화면 표시
+            Assert.IsTrue(lockMark.gameObject.activeSelf); // 실제로 보이는 잠금 표시
+            advance.onClick.Invoke(); // 보석 잠금 상태에서 턴 넘기기
+            Assert.AreEqual(0, LockedGems(puzzle.Board).Length); // 한 플레이어 턴 종료 후 잠금 만료
+            Assert.IsFalse(lockMark.gameObject.activeSelf); // 만료 후 잠금 화면 표시 제거
+            advance.onClick.Invoke(); // 적 행동 후 다음 플레이어 턴
+
+            for (var turn = 0; turn < 80 && advance.interactable; turn++) // 메인의 체력이 소진될 때까지 일정한 턴 넘기기
+            { // 실제 전투 패배 재현 시작
+                advance.onClick.Invoke(); // 플레이어 턴 넘기기
+                advance.onClick.Invoke(); // 행동 가능한 적들의 실제 공격
+            } // 실제 전투 패배 재현 끝
+
+            var retry = GameObject.Find("PreviewReset").GetComponent<Button>(); // 같은 방에서 다시 시도할 버튼
+            Assert.AreEqual("재도전", retry.GetComponentInChildren<TMP_Text>().text); // 패배 후 표시되는 재도전 문구
+            Assert.That(health.text, Does.Contain("HP 0 /")); // 메인 체력 0으로 종료한 전투
+            Assert.IsFalse(puzzle.CanAct); // 패배한 전투의 보드 입력 차단
+            var previousBoard = puzzle.Board; // 패배한 시도의 보드 인스턴스
+            var previousSeed = puzzle.Seed; // 패배한 보드의 시드
+            retry.onClick.Invoke(); // 실제 같은 방 재도전 버튼
+            Assert.AreNotSame(previousBoard, puzzle.Board); // 재도전용 새 보드 생성
+            Assert.AreNotEqual(previousSeed, puzzle.Seed); // 이전과 다른 보드 시드
+            Assert.AreEqual(entryHealth, health.text); // 방 진입 당시의 체력 복구
+            Assert.AreEqual("HP 400 / 400", Label(cards[1], "HpLabel")); // 이전 시도에서 처치한 적 복구
+            Assert.AreEqual(1, puzzle.TurnNumber); // 턴과 적 상태가 새 전투로 초기화
             yield return new ExitPlayMode(); // 에디터 모드 복귀
         } // 전투 턴 검증 끝
 
         private static EnemyHudView[] VisibleCards() => Object.FindObjectsByType<EnemyHudView>(FindObjectsSortMode.None).OrderBy(view => view.transform.GetSiblingIndex()).ToArray(); // 활성 카드의 화면 배치 순서
+
+        private static BoardPosition[] LockedGems(Board board) => Enumerable.Range(0, board.CellCount).Select(board.FromIndex).Where(board.IsLocked).ToArray(); // 잠긴 실제 보석 위치 목록
 
         private static string Label(EnemyHudView card, string name) => card.transform.Find(name).GetComponent<TMP_Text>().text; // 실제 카드의 글자 읽기
     } // 통합 검증 끝

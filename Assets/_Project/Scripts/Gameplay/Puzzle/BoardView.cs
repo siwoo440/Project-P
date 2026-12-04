@@ -76,7 +76,13 @@ namespace ProjectP.Gameplay.Puzzle
                 cells[i].ResetMotion();
                 cells[i].Show(gemLookup(board[position]), board.IsSpecial(position));
             }
+            RefreshGemLocks(board); // 보석 이동과 재생성 후 잠금 표시 갱신
         }
+
+        public void RefreshGemLocks(Board board) // 현재 보석 잠금만 갱신
+        { // 잠금 표시 갱신 시작
+            for (var i = 0; i < cells.Count; i++) cells[i].SetGemLocked(board.IsLocked(board.FromIndex(i))); // 각 보석의 잠금 여부 표시
+        } // 잠금 표시 갱신 끝
 
         // 특수 보석 번짐이 천천히 밝아졌다 어두워진다.
         private void Update()
@@ -272,6 +278,7 @@ namespace ProjectP.Gameplay.Puzzle
             private readonly Image specialGlow;
             private readonly Image specialRing;
             private readonly Color specialColor;
+            private GameObject gemLock; // 잠긴 보석에만 추가하는 화면 표시
 
             public CellView(RectTransform rect, Vector2 home, Image tile, Image icon, Image flash, Image outline,
                 Image specialGlow, Image specialRing, Color specialColor)
@@ -288,6 +295,27 @@ namespace ProjectP.Gameplay.Puzzle
             }
 
             public GameObject Root => rect.gameObject;
+
+            public void SetGemLocked(bool locked) // 어두운 보석 배경과 교차 표시로 입력 잠금 안내
+            { // 잠금 표시 처리 시작
+                if (gemLock == null && locked) // 실제 잠긴 칸에서만 표시를 처음 생성
+                { // 보석 잠금 표시 생성 시작
+                    var shade = CreateImage("GemLock", rect, null, new Color32(29, 15, 52, 192)); // 보석을 읽을 수 있는 반투명 잠금 배경
+                    Stretch(shade.rectTransform, -2f); // 보석 바깥에 여백을 둔 가림 효과
+                    AddLockBar(shade.rectTransform, -45f); // 교차 표시의 첫 선
+                    AddLockBar(shade.rectTransform, 45f); // 교차 표시의 두 번째 선
+                    gemLock = shade.gameObject; // 다음 잠금에 다시 쓸 표시 보관
+                } // 보석 잠금 표시 생성 끝
+
+                if (gemLock != null) gemLock.SetActive(locked); // 잠금 해제 후 이전 표시 숨김
+            } // 잠금 표시 처리 끝
+
+            private static void AddLockBar(RectTransform parent, float rotation) // 잠금 교차 표시 선 그리기
+            { // 잠금 선 그리기 시작
+                var bar = CreateImage("Bar", parent, null, new Color32(246, 226, 255, 255)); // 어두운 배경과 대비되는 밝은 선
+                bar.rectTransform.sizeDelta = new Vector2(36f, 5f); // 칸 가운데에서 읽을 수 있는 선 크기
+                bar.rectTransform.localRotation = Quaternion.Euler(0f, 0f, rotation); // 교차 각도 적용
+            } // 잠금 선 그리기 끝
 
             public void Show(GemData gem, bool isSpecial)
             {

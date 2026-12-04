@@ -18,11 +18,11 @@ namespace ProjectP.Gameplay.Battle // 전투 수치 영역
         private readonly List<Status> statuses = new List<Status>(); // 최근 적용 순서를 유지하는 상태 목록
         private readonly CharacterStats stats; // 보호막 상한과 방어 계산 능력치
 
-        public BattleVitals(CharacterStats stats) // 최대 체력과 방어 능력치 초기화
+        public BattleVitals(CharacterStats stats, decimal? startingHp = null) // 진입 체력과 방어 능력치 초기화
         { // 전투원 초기화 시작
             if (stats.MaxHp < 1) throw new ArgumentOutOfRangeException(nameof(stats)); // 최대 체력 양수 확인
             this.stats = stats; // 원본 능력치 값 복사
-            Hp = stats.MaxHp; // 최대 체력으로 전투 시작
+            Hp = Math.Clamp(startingHp ?? stats.MaxHp, 0m, stats.MaxHp); // 진입한 체력으로 시작하고 누락 시 최대 체력 사용
         } // 전투원 초기화 끝
 
         public decimal Hp { get; private set; } // 묶음 처리 중 소수점을 유지하는 체력
@@ -51,6 +51,12 @@ namespace ProjectP.Gameplay.Battle // 전투 수치 영역
         } // 받는 피해 적용 끝
 
         internal static decimal AfterDefense(decimal amount, decimal guard) => amount * 100m / (100m + Math.Max(0m, guard)); // 적 예고와 공통인 방어 보정
+
+        internal static decimal ScaledAttack(CharacterStats attacker, SkillDamageType type, decimal multiplier) // 공격 유형과 배율의 공통 피해 계산
+        { // 공격력 선택 시작
+            var attack = type == SkillDamageType.Physical ? attacker.PhysicalAttack : attacker.MagicAttack; // 공격 유형에 해당하는 능력치 선택
+            return attack * multiplier; // 방어 이전에 적용하는 개별 공격 배율
+        } // 공격력 선택 끝
 
         public void Heal(decimal amount) // 체력을 최대치까지만 회복
         { // 회복 시작

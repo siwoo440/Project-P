@@ -26,6 +26,7 @@ namespace ProjectP.Dev // 개발용 화면 영역
         [SerializeField] private TMP_Text battleModeLabel; // 다음에 전환할 모드
         [SerializeField] private TMP_Text waveLabel; // 적 배치와 턴 상태
         [SerializeField] private TMP_Text targetStatsLabel; // 피해 예고 대상과 메인 체력
+        [SerializeField, Min(0)] private int startingPlayerHp; // 개발용 방 진입 체력 설정
 
         private EnemyData[] prototypes; // 에셋에서 읽은 적 정의
         private EnemyActionState[] previewStates; // 단독 예고에서만 변경하는 적 행동 상태
@@ -33,6 +34,7 @@ namespace ProjectP.Dev // 개발용 화면 영역
         private PartySnapshot formation; // 새 전투를 만들 때 읽는 개발용 확정 편성
         private BattleParty party; // 전투마다 초기화하는 스킬 쿨타임과 패시브
         private TMP_Text[] skillLabels; // 실제 스킬 버튼의 표시 이름
+        private TMP_Text resetLabel; // 패배 후 재도전으로 바뀌는 버튼 이름
         private CharacterStats targetStats; // 고정한 대표 메인 능력치
         private bool playing; // 실제 보드 전투 모드
         private bool initializeBattleOnBoard; // 보드 생성 완료 후 시작 예정인 전투
@@ -79,6 +81,7 @@ namespace ProjectP.Dev // 개발용 화면 영역
             previewFive.onClick.AddListener(() => SetWave(BattleEncounter.MaxEnemyCount)); // 최대 배치 레이아웃 확인
             advance.onClick.AddListener(Advance); // 현재 모드의 다음 동작
             reset.onClick.AddListener(() => SetWave(previewStates.Length)); // 현재 배치 초기화
+            resetLabel = reset.GetComponentInChildren<TMP_Text>(); // 초기화와 재도전 문구 표시
             battleMode.onClick.AddListener(ToggleBattleMode); // 예고 보기와 실제 전투 턴 전환
             skillLabels = new TMP_Text[skillButtons.Length]; // 버튼마다 글자 참조 저장
             for (var i = 0; i < skillButtons.Length; i++) // 대표 스킬 선택 동작 등록
@@ -113,9 +116,17 @@ namespace ProjectP.Dev // 개발용 화면 영역
                 previewStates[i] = new EnemyActionState(data.BaseActionCount, data.ActionPattern.Count); // 이 적의 기본 카운트와 순서
             } // 카드 배치 끝
 
-            if (resetBoard && puzzle.Board != null) puzzle.Regenerate(); // 기존 보드가 있으면 현재 편성의 새 전투 준비
+            if (resetBoard && puzzle.Board != null) RegenerateForAttempt(); // 이전 전투와 다른 시드로 새 보드 준비
             Render(); // 현재 상태 표시
         } // 배치 갱신 끝
+
+        private void RegenerateForAttempt() // 재도전과 리셋에서 새 보드 보장
+        { // 새 보드 시드 결정 시작
+            const int seedCount = 1_000_000; // 실제 퍼즐 보드에서 쓰는 시드 범위
+            var seed = Random.Range(0, seedCount); // 새 전투 시드 선택
+            if (seed == puzzle.Seed) seed = (seed + 1) % seedCount; // 직전 전투의 보드 시드 제외
+            puzzle.Regenerate(seed); // 선택한 시드로 보드와 피버 상태 초기화
+        } // 새 보드 시드 결정 끝
 
         private void ToggleBattleMode() // 단독 예고와 실제 플레이어 턴 간 전환
         { // 모드 전환 시작
@@ -131,13 +142,14 @@ namespace ProjectP.Dev // 개발용 화면 영역
             for (var i = 0; i < enemies.Length; i++) // 적의 체력과 행동 값 복사
             { // 적 초기값 구성 시작
                 var data = PrototypeAt(i); // 실제 적 에셋
-                enemies[i] = new BattleEnemySeed(data.BaseStats, data.BaseActionCount, data.ActionPattern.Count); // 전투 시작 값 사본
+                enemies[i] = new BattleEnemySeed(data); // 실제 적 스킬 패턴을 포함한 시작 값
             } // 적 초기값 구성 끝
 
             party = new BattleParty(GameServices.Data.Database, formation); // 선택한 편성의 새로운 스킬 상태
             var stats = party.MainStats; // 합산한 편성 메인 능력치
             puzzle.Stats = new CombatStats(stats.PhysicalAttack, stats.MagicAttack, stats.MaxHp); // 보석 계산에 편성 능력치 적용
-            battle = new BattleEncounter(stats, enemies, puzzle.MaxGemDelay, new System.Random(puzzle.Seed), party.RecoveryMultiplier); // 편성 보너스를 반영한 전투
+            var entryHp = startingPlayerHp > 0 ? startingPlayerHp : stats.MaxHp; // 방 진입 당시 최대 또는 지정 체력
+            battle = new BattleEncounter(stats, enemies, puzzle.MaxGemDelay, new System.Random(puzzle.Seed), party.RecoveryMultiplier, entryHp); // 재도전은 같은 진입 체력에서 시작
             StartPlayerTurn(); // 새 전투에서 첫 플레이어 턴 시작
         } // 보드 생성 처리 끝
 
@@ -206,22 +218,18 @@ namespace ProjectP.Dev // 개발용 화면 영역
                 return; // 완료 이벤트에서 적 단계 시작
             } // 플레이어 턴 넘기기 끝
 
-            if (battle.Turns.Phase != BattleTurnPhase.Enemy) return; // 보드 정리 중에는 다음 턴 진입 금지
-            for (var i = 0; i < battle.EnemyCount; i++) // 왼쪽 적부터 행동 순서 검사
-            { // 적 예고 완료 시작
-                if (battle.IsEnemyAlive(i)) battle.EnemyAction(i).TryCompleteAction(); // 준비된 적만 다음 행동 예고로 진행
-            } // 적 예고 완료 끝
-
-            if (battle.FinishEnemyPhase()) StartPlayerTurn(); // 적 단계 수치 확정 후 다음 플레이어 턴
+            if (battle.ExecuteEnemyPhase(puzzle.ApplyEnemyBoardEffect)) StartPlayerTurn(); // 실제 적 행동 처리 후 다음 플레이어 턴 또는 패배 표시
         } // 진행 버튼 처리 끝
 
         private void Render() // 현재 모드의 적 카드와 조작 상태 갱신
         { // 화면 다시 그리기 시작
             var phase = battle?.Turns.Phase; // 실제 전투의 현재 단계
+            var outcome = battle?.Outcome; // 승리와 패배에 따라 갱신할 화면 상태
             var canChange = phase != BattleTurnPhase.ResolvingPlayer; // 보드 처리 중 배치 초기화 잠금
             previewThree.interactable = canChange; // 3명 배치 변경 가능 여부
             previewFive.interactable = canChange; // 5명 배치 변경 가능 여부
             reset.interactable = canChange; // 리셋 가능 여부
+            resetLabel.text = outcome == BattleOutcome.Defeat ? "재도전" : "초기화"; // 패배 시 현재 전투의 새 시도
             battleMode.interactable = canChange; // 예고 모드 전환 가능 여부
             battleModeLabel.text = playing ? "예고 보기" : "전투 검증"; // 반대편 화면 모드 안내
             advance.interactable = !playing || phase == BattleTurnPhase.PlayerInput || phase == BattleTurnPhase.Enemy; // 진행 버튼 활성 조건
@@ -234,11 +242,11 @@ namespace ProjectP.Dev // 개발용 화면 영역
                 cards[i].GetComponent<Button>().interactable = phase == BattleTurnPhase.PlayerInput && battle.IsEnemyAlive(i); // 실제 입력 중 생존 적만 클릭 가능
             } // 개별 카드 표시 끝
 
-            waveLabel.text = battle == null ? $"적 배치  {previewStates.Length} / {BattleEncounter.MaxEnemyCount}" : $"턴 {battle.Turns.Number} · {(battle.HasWon ? "승리" : PhaseLabel(battle.Turns.Phase))}"; // 배치 인원 또는 실제 진행 단계
+            waveLabel.text = battle == null ? $"적 배치  {previewStates.Length} / {BattleEncounter.MaxEnemyCount}" : $"턴 {battle.Turns.Number} · {BattleLabel(battle)}"; // 배치 인원 또는 실제 진행 단계
             targetStatsLabel.text = battle == null ? $"예고 대상 · CH001 Lv.1   방어력 {targetStats.Defense}   저항력 {targetStats.Resistance}" // 단독 예고의 피해 계산 기준
                 : $"메인 CH001 · HP {battle.PlayerHp:0.##} / {battle.PlayerMaxHp} · 보호막 {System.Math.Floor(battle.Player.Shield)}"; // 메인 체력과 정수 보호막 표시
             advanceLabel.text = battle == null ? (HasReadyEnemy() ? "다음 예고 보기" : "카운트 -1") // 단독 예고 조작 이름
-                : phase == BattleTurnPhase.PlayerInput ? "턴 넘기기" : "다음 턴"; // 전투 모드 조작 이름
+                : phase == BattleTurnPhase.PlayerInput ? "턴 넘기기" : "적 단계 진행"; // 전투 모드 조작 이름
             RenderSkills(); // 연결 가능 상태와 쿨타임 표시
         } // 화면 다시 그리기 끝
 
@@ -267,11 +275,21 @@ namespace ProjectP.Dev // 개발용 화면 영역
             } // 대표 스킬 버튼 표시 끝
         } // 대표 스킬 표시 끝
 
+        private static string BattleLabel(BattleEncounter encounter) // 전투 단계와 최종 승패 표시
+        { // 전투 상태 문구 시작
+            return encounter.Outcome switch // 승리·패배와 진행 중 상태 구분
+            { // 전투 결과 비교 시작
+                BattleOutcome.Victory => "승리", // 적 전멸 후 확정 승리
+                BattleOutcome.Defeat => "패배", // 메인 체력 0으로 확정 패배
+                _ => PhaseLabel(encounter.Turns.Phase) // 진행 중인 턴 단계
+            }; // 전투 결과 비교 끝
+        } // 전투 상태 문구 끝
+
         private static string PhaseLabel(BattleTurnPhase phase) => phase switch // 사용자에게 보여줄 전투 단계 이름
         { // 단계별 문구 시작
             BattleTurnPhase.PlayerInput => "플레이어 입력", // 대상 선택과 보석 연결 가능
             BattleTurnPhase.ResolvingPlayer => "보드 정리 중", // 낙하와 보충 처리
-            BattleTurnPhase.Enemy => "적 단계 · 행동 예고", // 준비된 적의 예고 확인
+            BattleTurnPhase.Enemy => "적 단계", // 준비된 적의 실제 행동 실행
             BattleTurnPhase.Ended => "전투 종료", // 메인 처치 또는 적 전멸
             _ => "준비 중" // 시작 또는 턴 사이 대기
         }; // 단계별 문구 끝

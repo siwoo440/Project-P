@@ -33,6 +33,7 @@ namespace ProjectP.Gameplay.Puzzle
         private PuzzleTurn turn;
         private System.Random refillRandom;
         private System.Random boardSkillRandom; // 보충 난수와 독립된 스킬 보석 선택 난수
+        private System.Random enemyBoardRandom; // 적 보드 방해의 독립 난수
         private GemEffectSettings effectSettings;
 
         public Board Board { get; private set; }
@@ -144,6 +145,7 @@ namespace ProjectP.Gameplay.Puzzle
             Board = generator.Generate(config.Rows, config.Columns, Seed);
             refillRandom = new System.Random(unchecked(Seed * 31 + 7)); // 같은 시드 = 같은 보충 순서
             boardSkillRandom = new System.Random(unchecked(Seed * 37 + 13)); // 같은 보드 시드의 스킬 변환 재현
+            enemyBoardRandom = new System.Random(unchecked(Seed * 41 + 19)); // 적 효과가 일반 보석 보충 난수에 영향을 주지 않도록 분리
             turn = new PuzzleTurn(new ActionPoints(turn?.ActionPoints.Base ?? config.BaseActionPoints, config.MaxNextTurnActionPoints));
             path = new ConnectionPath(Board, config.MinConnection);
 
@@ -204,6 +206,15 @@ namespace ProjectP.Gameplay.Puzzle
             boardView.SetLocked(true); // 보드 잠금 화면 적용
             TurnStateChanged?.Invoke(); // 행동력 화면 갱신
         } // 전투 입력 종료 끝
+
+        public void ApplyEnemyBoardEffect(EnemySkillData action) // 적 스킬별 보드 방해 효과 적용
+        { // 적 보드 방해 시작
+            if (Board == null || IsResolving || CanAct) return; // 적 단계의 정리된 보드에서만 적용
+            if (action.BoardEffect != EnemyBoardEffect.Lock || action.BoardTarget != EnemyBoardTarget.RandomNormalGem) return; // 에셋에 지정된 지원 대상과 효과 확인
+            if (BoardSkillChanges.LockRandomNormalGems(Board, action.BoardCellCount, action.DurationTurns, enemyBoardRandom) == 0) return; // 유효한 일반 보석이 없으면 생략
+            boardView.RefreshGemLocks(Board); // 이번 적 단계에 적용된 잠금 표시
+            BoardChanged?.Invoke(Board); // 보드가 변경되었음을 알림
+        } // 적 보드 방해 끝
 
         public bool BeginConnection(BoardPosition position)
         {
@@ -312,8 +323,7 @@ namespace ProjectP.Gameplay.Puzzle
             boardView.PlayResolve(removed, drops, Board, database.GetGem, created, () =>
             {
                 IsResolving = false;
-                BoardChanged?.Invoke(Board);
-                FinishAction();
+                FinishAction(boardChanged: true); // 낙하 완료 후 보드 상태와 잠금 만료를 함께 처리
             });
         }
 
@@ -328,8 +338,11 @@ namespace ProjectP.Gameplay.Puzzle
             return from;
         }
 
-        private void FinishAction()
+        private void FinishAction(bool boardChanged = false) // 보드 정리 또는 턴 넘기기가 끝난 플레이어 행동 완료
         {
+            var unlocked = Board.AdvanceLocks(); // 다음 적 행동 전에 사용한 플레이어 턴의 잠금 차감
+            if (unlocked) boardView.RefreshGemLocks(Board); // 만료된 보석의 잠금 표시 해제
+            if (boardChanged || unlocked) BoardChanged?.Invoke(Board); // 변화가 있는 최종 보드 알림
             if (autoNextTurn && !externalTurnFlow) // 독립 퍼즐의 자동 턴 처리
             {
                 PlayerActionCompleted?.Invoke(); // 보드 처리가 끝난 현재 턴의 완료 알림

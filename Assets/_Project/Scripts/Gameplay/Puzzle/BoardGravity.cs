@@ -69,6 +69,7 @@ namespace ProjectP.Gameplay.Puzzle
                         var to = new BoardPosition(writeRow, column);
                         board[to] = type;
                         board.SetSpecial(to, board.IsSpecial(from)); // 특수 보석은 떨어져도 특수 보석이다
+                        board.SetLockTurns(to, board.LockTurns(from)); // 잠긴 보석의 남은 턴도 이동
                         drops.Add(new GemDrop(to, row, false, type));
                     }
 
@@ -82,6 +83,7 @@ namespace ProjectP.Gameplay.Puzzle
                     var to = new BoardPosition(row, column);
                     board[to] = type;
                     board.SetSpecial(to, false); // 새로 채우는 보석은 언제나 일반 보석
+                    board.SetLockTurns(to, 0); // 새 보석은 잠금 없는 상태로 생성
                     drops.Add(new GemDrop(to, board.Rows + (row - writeRow), true, type));
                 }
             }

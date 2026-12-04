@@ -48,6 +48,7 @@ namespace ProjectP.Gameplay.Puzzle
         {
             positions.Clear();
             if (!board.Contains(position)) return ConnectionResult.OutOfBoard;
+            if (board.IsLocked(position)) return ConnectionResult.Locked; // 잠긴 보석에서 경로 시작 거부
             if (MaxLength < 1) return ConnectionResult.LimitReached;
 
             positions.Add(position);
@@ -58,6 +59,7 @@ namespace ProjectP.Gameplay.Puzzle
         {
             if (!IsActive) return ConnectionResult.NotStarted;
             if (!board.Contains(position)) return ConnectionResult.OutOfBoard;
+            if (board.IsLocked(position)) return ConnectionResult.Locked; // 잠긴 보석으로 경로 확장 거부
 
             var last = positions[positions.Count - 1];
             if (position == last) return ConnectionResult.Unchanged;

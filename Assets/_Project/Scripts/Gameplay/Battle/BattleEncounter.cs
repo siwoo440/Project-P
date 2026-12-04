@@ -5,6 +5,13 @@ using ProjectP.Gameplay.Puzzle; // 보석 경로의 순차 효과와 지연 상�
 
 namespace ProjectP.Gameplay.Battle // 전투 실행 데이터 영역
 { // 전투 데이터 시작
+    public enum BattleOutcome // 현재 전투의 최종 결과
+    { // 전투 결과 시작
+        InProgress, // 아직 진행 중인 전투
+        Victory, // 메인이 생존하고 적 전멸
+        Defeat // 메인 체력 0으로 전투 종료
+    } // 전투 결과 끝
+
     public readonly struct BattleEnemySeed // 적 한 마리의 초기 전투 상태
     { // 적 시작 데이터 시작
         public BattleEnemySeed(int maxHp, int actionCount, int patternLength) : this(new CharacterStats(maxHp, 0, 0, 0, 0), actionCount, patternLength) // 방어 없는 검증용 적 설정
@@ -16,11 +23,18 @@ namespace ProjectP.Gameplay.Battle // 전투 실행 데이터 영역
             Stats = stats; // 능력치 복사
             ActionCount = actionCount; // 기본 행동 간격 복사
             PatternLength = patternLength; // 고정 행동 패턴 길이 복사
+            Definition = null; // 행동 에셋 없는 규칙 테스트 초기값
         } // 시작값 구성 끝
+
+        public BattleEnemySeed(EnemyData data) : this(data.BaseStats, data.BaseActionCount, data.ActionPattern.Count) // 적 에셋에서 런타임 초기값 복사
+        { // 적 에셋 초기화 시작
+            Definition = data; // 실제 적 단계에서 실행할 행동 패턴
+        } // 적 에셋 초기화 끝
 
         public CharacterStats Stats { get; } // HP와 방어·저항의 전투 시작 값
         public int ActionCount { get; } // 적 기본 행동 카운트
         public int PatternLength { get; } // 고정 행동 순서 길이
+        internal EnemyData Definition { get; } // 플레이에서 읽을 개별 행동 원본
     } // 적 시작 데이터 끝
 
     public sealed class BattleEncounter // 한 전투의 체력과 적 행동 및 공격 대상 상태
@@ -28,6 +42,7 @@ namespace ProjectP.Gameplay.Battle // 전투 실행 데이터 영역
         public const int MaxEnemyCount = 5; // 최대 동시 전투 적 수
         private readonly BattleVitals[] enemyVitals; // 적별 체력·보호막·상태 효과
         private readonly EnemyActionState[] enemyActions; // 적마다 독립적인 행동 상태
+        private readonly EnemyData[] enemyDefinitions; // 배치 순서대로 사용할 실제 적 행동 에셋
         private readonly TargetSelection targets; // 생존 적과 현재 대상
         private readonly int maxGemDelay; // 한 턴에 같은 적에게 적용 가능한 지연
         private readonly decimal recoveryMultiplier; // 편성 패시브의 회복량 비율
@@ -37,21 +52,23 @@ namespace ProjectP.Gameplay.Battle // 전투 실행 데이터 영역
         { // 기본 전투 초기화 시작
         } // 기본 전투 초기화 끝
 
-        public BattleEncounter(CharacterStats playerStats, IReadOnlyList<BattleEnemySeed> enemies, int maxGemDelay, Random random, decimal recoveryMultiplier = 1m) // 메인 능력치와 적 배치로 전투 준비
+        public BattleEncounter(CharacterStats playerStats, IReadOnlyList<BattleEnemySeed> enemies, int maxGemDelay, Random random, decimal recoveryMultiplier = 1m, decimal? initialPlayerHp = null) // 편성과 방 진입 체력으로 전투 준비
         { // 전투 초기화 시작
             if (enemies == null || enemies.Count < 1 || enemies.Count > MaxEnemyCount) throw new ArgumentOutOfRangeException(nameof(enemies)); // 전투 적 수 범위 확인
             if (maxGemDelay < 0) throw new ArgumentOutOfRangeException(nameof(maxGemDelay)); // 지연 한도 확인
-            Player = new BattleVitals(playerStats); // 메인 체력과 보호 상태 초기화
+            Player = new BattleVitals(playerStats, initialPlayerHp); // 방 진입 당시 메인 체력과 상태 초기화
             this.maxGemDelay = maxGemDelay; // 적별 지연 한도 저장
             this.recoveryMultiplier = Math.Max(0m, recoveryMultiplier); // 편성에서 합산한 회복 비율 보관
             targets = new TargetSelection(enemies.Count, random); // 왼쪽 첫 적과 난수 기반 대상 변경
             enemyVitals = new BattleVitals[enemies.Count]; // 적별 생명 상태 배열
             enemyActions = new EnemyActionState[enemies.Count]; // 적별 행동 상태 배열
+            enemyDefinitions = new EnemyData[enemies.Count]; // 적별 개별 행동 에셋 배열
             for (var i = 0; i < enemies.Count; i++) // 배치 순서대로 각 적 초기화
             { // 개별 적 구성 시작
                 var enemy = enemies[i]; // 시작값 조회
                 enemyVitals[i] = new BattleVitals(enemy.Stats); // 시작 체력과 방어 능력치 복사
                 enemyActions[i] = new EnemyActionState(enemy.ActionCount, enemy.PatternLength); // 행동 간격과 순서 초기화
+                enemyDefinitions[i] = enemy.Definition; // 지정된 고정 행동 패턴 참조
             } // 개별 적 구성 끝
         } // 전투 초기화 끝
 
@@ -62,7 +79,9 @@ namespace ProjectP.Gameplay.Battle // 전투 실행 데이터 영역
         public int TargetIndex => targets.Current; // 현재 대상 순번과 전멸 시 -1
         public int EnemyCount => enemyVitals.Length; // 배치한 적 수
         public bool CanContinue => Player.IsAlive && targets.HasTarget; // 양쪽 모두 생존 여부
-        public bool HasWon => Turns.Phase == BattleTurnPhase.Ended && Player.IsAlive && !targets.HasTarget; // 적 전멸로 확정된 승리
+        public BattleOutcome Outcome => Turns.Phase != BattleTurnPhase.Ended ? BattleOutcome.InProgress // 아직 최종 판정 전인 단계
+            : Player.IsAlive ? BattleOutcome.Victory : BattleOutcome.Defeat; // 양측이 쓰러지면 메인의 생존 조건 적용
+        public bool HasWon => Outcome == BattleOutcome.Victory; // 적 전멸로 확정된 승리
 
         public decimal EnemyHp(int index) => enemyVitals[index].Hp; // 순번에 해당하는 적의 체력
         public EnemyActionState EnemyAction(int index) => enemyActions[index]; // 순번에 해당하는 적의 행동 상태
@@ -155,6 +174,41 @@ namespace ProjectP.Gameplay.Battle // 전투 실행 데이터 영역
             CommitVitals(); // 이번 적 행동에 따른 수치 확정
             return Turns.CompleteEnemyPhase(CanContinue); // 생존 여부로 다음 단계 결정
         } // 적 단계 수치 확정 끝
+
+        public bool ExecuteEnemyPhase(Action<EnemySkillData> applyBoard = null, Action<int> onAction = null) // 보드가 정리된 뒤 준비된 적 행동을 순차 실행
+        { // 실제 적 단계 시작
+            if (Turns.Phase != BattleTurnPhase.Enemy) return false; // 보드 정리 중이나 종료 후에는 실행하지 않음
+            for (var i = 0; i < EnemyCount && Player.IsAlive; i++) // 왼쪽부터 실행하고 메인이 쓰러지면 중단
+            { // 개별 적 행동 시작
+                var state = enemyActions[i]; // 적마다 독립적인 카운트와 순서
+                if (!IsEnemyAlive(i) || !state.IsReady) continue; // 생존하고 행동 카운트가 0인 적 확인
+                var enemy = enemyDefinitions[i]; // 행동을 정의하는 원본 적 데이터
+                var action = enemy == null ? null : enemy.ActionPattern[state.PatternIndex]; // 현재 패턴 순번에 지정된 개별 스킬
+                state.TryCompleteAction(); // 이번 행동을 소비하고 다음 패턴과 카운트로 전환
+                if (action == null) continue; // 행동 에셋이 없는 규칙 테스트 값 제외
+                ExecuteEnemyAction(i, enemy, action, applyBoard); // 실제 피해·상태·보드 효과 처리
+                onAction?.Invoke(i); // 검증 화면에서 쓰는 적 행동 기록
+            } // 개별 적 행동 끝
+
+            return FinishEnemyPhase(); // 수치 확정과 다음 턴 또는 패배 확정
+        } // 실제 적 단계 끝
+
+        private void ExecuteEnemyAction(int index, EnemyData enemy, EnemySkillData action, Action<EnemySkillData> applyBoard) // 적 스킬 데이터로 효과 실행
+        { // 적 행동 효과 시작
+            switch (action.Kind) // 지정한 개별 스킬 분류 확인
+            { // 개별 행동 효과 비교 시작
+                case EnemyActionKind.Damage: // 메인 캐릭터에게 실제 공격
+                    var scale = (decimal)action.PowerMultiplier * enemyVitals[index].AttackMultiplier; // 행동별 배율과 적 공격 상태 반영
+                    ApplyPlayerDamage(BattleVitals.ScaledAttack(enemy.BaseStats, action.DamageType, scale), action.DamageType); // 메인의 방어와 보호막을 거치는 피해
+                    break; // 공격 효과 완료
+                case EnemyActionKind.Status when action.StatusKind == EnemyStatusKind.DamageOverTime: // 적 스킬의 지속 피해 상태
+                    Player.ApplyStatus(BattleStatusKind.DamageOverTime, action.StatusAmount, action.DurationTurns); // 다음 플레이어 턴 시작부터 지정한 수치 발동
+                    break; // 상태 효과 부여 완료
+                case EnemyActionKind.Board: // 퍼즐 보드 대상 스킬
+                    applyBoard?.Invoke(action); // 해당 스킬에 지정한 대상·수량·지속 턴 전달
+                    break; // 보드 방해 효과 완료
+            } // 개별 행동 효과 비교 끝
+        } // 적 행동 효과 끝
 
         private void ApplyTurnStartStep(TurnStartStep step) // 기획서 순서의 상태 처리
         { // 턴 시작 효과 적용 시작
