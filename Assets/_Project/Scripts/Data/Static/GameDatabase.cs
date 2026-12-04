@@ -19,6 +19,7 @@ namespace ProjectP.Data
         [SerializeField] private List<CharacterData> characters = new List<CharacterData>(); // 전체 캐릭터 목록
         [SerializeField] private List<EnemyData> enemies = new List<EnemyData>(); // 적 정의와 행동 패턴 목록
         [SerializeField] private List<StageData> stages = new List<StageData>(); // 챕터별 스테이지 정의 목록
+        [SerializeField] private List<RewardData> rewards = new List<RewardData>(); // 방과 스테이지에서 참조할 보상표
 
         public PuzzleConfig Puzzle => puzzleConfig;
         public IReadOnlyList<GemData> Gems => gems;
@@ -35,6 +36,16 @@ namespace ProjectP.Data
             } // 스테이지 식별자 비교 끝
             return null; // 등록되지 않은 스테이지
         } // 스테이지 정의 검색 끝
+
+        public RewardData GetReward(string id) // 방과 스테이지의 보상 식별자 조회
+        { // 보상 정의 검색 시작
+            if (string.IsNullOrWhiteSpace(id)) return null; // 보상 에셋 식별자가 없는 경우 기본 수치 사용
+            foreach (var reward in rewards) // 등록된 보상표 조회
+            { // 식별자 일치 여부 확인 시작
+                if (reward != null && reward.Id == id) return reward; // 일치하는 원본 보상표 반환
+            } // 식별자 일치 여부 확인 끝
+            return null; // 등록되지 않은 보상표
+        } // 보상 정의 검색 끝
 
         public EnemyData GetEnemy(string id) // 적 식별자로 원본 정의 조회
         { // 적 조회 시작

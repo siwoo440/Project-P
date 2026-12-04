@@ -41,6 +41,8 @@ namespace ProjectP.EditorTools // 정식 Gameplay 씬 조립 영역
             UIFactory.Place(objective.rectTransform, new Vector2(510f, 58f), new Vector2(-554f, 0f)); // 고정 위치의 진행 정보
             PuzzleTestBuilder.BuildFeverGauge(ui, header, puzzle); // 상단 중앙에 실제 피버 표시
             var options = AddButton(ui, header, "GameplaySettings", "설정", new Vector2(739f, 0f), 151f); // 상단 오른쪽 공통 설정
+            var runCurrency = ui.Text("GameplayRunCurrency", header, "", 24f, ui.Theme.accent, FontStyles.Bold); // 스테이지 임시 재화 표시
+            UIFactory.Place(runCurrency.rectTransform, new Vector2(278f, 52f), new Vector2(487f, 0f)); // 공통 헤더의 고정 재화 위치
 
             var config = AssetDatabase.LoadAssetAtPath<GameDatabase>("Assets/_Project/Data/GameDatabase.asset").Puzzle; // 실제 보드 행과 열 정의
             var board = PuzzleTestBuilder.BuildBoard(ui, root.transform, puzzle, PuzzleTestBuilder.BoardSize(config), new Vector2(0f, -251f), 0.75f); // 중앙 하단에 항상 유지할 실제 보드
@@ -50,7 +52,7 @@ namespace ProjectP.EditorTools // 정식 Gameplay 씬 조립 영역
             UIFactory.Place(health.rectTransform, new Vector2(322f, 74f), Vector2.zero); // 공통 체력 표시 위치
             var skills = BuildSkillSlots(ui, root.transform); // 보드 오른쪽의 네 대표 스킬 조작
 
-            var exploration = StatePanel(ui, root.transform, "GameplayExploration", "이동", "연결된 방으로 이동합니다."); // 같은 씬의 이동 상황 영역
+            var (exploration, _) = StatePanel(ui, root.transform, "GameplayExploration", "이동", "연결된 방으로 이동합니다."); // 같은 씬의 이동 상황 영역
             var rooms = new Button[StageMapGenerator.MaxConnections]; // 실제로 연결할 수 있는 세 이동 방향
             for (var i = 0; i < rooms.Length; i++) // 탐험 패널의 연결 방향에 사용할 버튼 조립
             { // 연결 방 버튼 배치 시작
@@ -61,10 +63,14 @@ namespace ProjectP.EditorTools // 정식 Gameplay 씬 조립 영역
             var battlePass = AddButton(ui, battle, "GameplayBattlePass", "턴 넘기기", new Vector2(541f, -112f), 180f); // 보석 없이 현재 턴 소비
             var battleError = ui.Text("GameplayBattleError", battle, "", 23f, ui.Theme.danger); // 전투 데이터 준비 실패 메시지
             UIFactory.Place(battleError.rectTransform, new Vector2(980f, 48f), Vector2.zero); // 전투 상황 영역 가운데 오류 안내
-            var reward = StatePanel(ui, root.transform, "GameplayReward", "전투 승리", "보상을 확인합니다."); // 보상 확인 패널
-            var defeat = StatePanel(ui, root.transform, "GameplayDefeat", "전투 패배", "현재 방의 전투에 다시 도전합니다."); // 같은 방 재도전 패널
-            var cleared = StatePanel(ui, root.transform, "GameplayCleared", "스테이지 클리어", "허브로 돌아갑니다."); // 클리어 후 복귀 패널
-            var missing = StatePanel(ui, root.transform, "GameplayMissingSession", "스테이지 선택", "허브에서 스테이지를 선택하세요."); // 진입 데이터가 없을 때 안내
+            var (reward, rewardInfo) = StatePanel(ui, root.transform, "GameplayReward", "전투 승리", "보상을 확인합니다."); // 보상 확인 패널과 지급 안내
+            var (defeat, _) = StatePanel(ui, root.transform, "GameplayDefeat", "전투 패배", "현재 방의 전투에 다시 도전합니다."); // 같은 방 재도전 패널
+            var (cleared, clearInfo) = StatePanel(ui, root.transform, "GameplayCleared", "스테이지 클리어", "허브로 돌아갑니다."); // 클리어 후 복귀 패널과 정산 안내
+            var (missing, _) = StatePanel(ui, root.transform, "GameplayMissingSession", "스테이지 선택", "허브에서 스테이지를 선택하세요."); // 진입 데이터가 없을 때 안내
+            rewardInfo.gameObject.name = "GameplayRewardInfo"; // 실제 테스트와 UI가 읽는 지급 글자
+            clearInfo.enableAutoSizing = true; // 최초 보상 문구까지 표시할 수 있게 크기 조절
+            clearInfo.fontSizeMin = 18f; // 긴 정산 문구의 가독성 하한
+            clearInfo.fontSizeMax = 25f; // 공통 결과 설명 크기 상한
             var rewardContinue = AddButton(ui, reward, "GameplayRewardContinue", "계속", new Vector2(0f, -73f)); // 확인 후 이동 복귀
             var retry = AddButton(ui, defeat, "GameplayRetry", "재도전", new Vector2(0f, -73f)); // 전투 재도전
             var clearedReturn = AddButton(ui, cleared, "GameplayClearedReturn", "허브로", new Vector2(0f, -73f)); // 클리어 후 허브 복귀
@@ -77,6 +83,7 @@ namespace ProjectP.EditorTools // 정식 Gameplay 씬 조립 영역
             var controller = root.AddComponent<GameplayUIController>(); // 세션 수신과 패널 전환 연결
             UIFactory.Wire(controller, ("objective", objective), ("health", health), ("noSessionPanel", missing.gameObject), // 공통 진행 정보와 초기 안내 연결
                 ("puzzle", puzzle), ("battlePass", battlePass), ("battleError", battleError), // 실제 전투 입력과 데이터 상태 연결
+                ("runCurrency", runCurrency), ("rewardInfo", rewardInfo), ("clearInfo", clearInfo), // 재화와 실제 전투·클리어 지급 내역 연결
                 ("continueReward", rewardContinue), ("retry", retry), ("clearedReturn", clearedReturn), ("missingReturn", missingReturn), // 상태 패널 조작 연결
                 ("settingsButton", options), ("settings", optionsPanel)); // 기존 설정 패널 연결
             UIFactory.WireArray(controller, "skills", skills); // 실제 공통 스킬 사용 연결
@@ -116,14 +123,14 @@ namespace ProjectP.EditorTools // 정식 Gameplay 씬 조립 영역
             return cards; // 실제 방의 적 배치에 연결할 참조
         } // 적 배치 영역 끝
 
-        private static RectTransform StatePanel(UIFactory ui, Transform parent, string name, string title, string body) // 같은 상황 영역을 쓰는 상태 화면
+        private static (RectTransform Panel, TMP_Text Body) StatePanel(UIFactory ui, Transform parent, string name, string title, string body) // 같은 상황 영역을 쓰는 상태 화면과 안내 참조
         { // 공통 상태 패널 조립 시작
             var panel = ui.Card(name, parent, new Vector2(1100f, 234f), new Vector2(0f, 188f)); // 공통 보드 위쪽의 상황 패널
             var heading = ui.Text("Title", panel, title, 42f, ui.Theme.textPrimary, FontStyles.Bold); // 상태와 결과 이름
             UIFactory.Place(heading.rectTransform, new Vector2(980f, 65f), new Vector2(0f, 55f)); // 중앙 패널 위쪽 제목
-            var text = ui.Text("Body", panel, body, 25f, ui.Theme.textSecondary); // 상태에 따른 설명 또는 다음 행동 내용
+            var text = ui.Text("StateText", panel, body, 25f, ui.Theme.textSecondary); // 상태에 따른 설명 또는 다음 행동 내용
             UIFactory.Place(text.rectTransform, new Vector2(950f, 44f), new Vector2(0f, -6f)); // 제목 아래의 상태 정보
-            return panel; // 상태 진입 시 활성화할 화면
+            return (panel, text); // 생성한 패널과 실제 안내 텍스트 참조
         } // 공통 상태 패널 조립 끝
 
         private static Button AddButton(UIFactory ui, Transform parent, string name, string label, Vector2 position, float width = 226f) // 기존 스타일의 Gameplay 버튼

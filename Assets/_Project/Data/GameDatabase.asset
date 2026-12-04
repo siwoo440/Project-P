@@ -42,3 +42,6 @@ MonoBehaviour:
   - {fileID: 11400000, guid: 52c46b412c69cd5c73982e0bdf8b8f6c, type: 2}
   stages:
   - {fileID: 11400000, guid: fcff4b9cbcf05dee454a147fc97c655b, type: 2}
+  rewards:
+  - {fileID: 11400000, guid: 4bb8aa1f55b898524bef2225f5263917, type: 2}
+  - {fileID: 11400000, guid: ddb6eec8314525ca1165c67b6b129e29, type: 2}

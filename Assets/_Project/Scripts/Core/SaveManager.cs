@@ -52,6 +52,15 @@ namespace ProjectP.Core
         /// <summary>현재 게임 진행 데이터를 디스크에 쓴다.</summary>
         public void Save() => WriteAtomic(savePath, JsonUtility.ToJson(Data, true));
 
+        public SaveData CopyForUpdate() => JsonUtility.FromJson<SaveData>(JsonUtility.ToJson(Data)); // 실제 진행과 분리한 보상 정산용 저장 사본
+
+        public void Commit(SaveData candidate) // 완성한 여러 변경을 한 번의 저장으로 확정
+        { // 저장 후보 확정 시작
+            if (candidate == null) throw new ArgumentNullException(nameof(candidate)); // 비어 있는 저장 데이터 금지
+            WriteAtomic(savePath, JsonUtility.ToJson(candidate, true)); // 쓰기에 성공할 때까지 현재 데이터를 보존
+            Data = candidate; // 검증된 새 게임 진행 데이터를 서비스에 반영
+        } // 저장 후보 확정 끝
+
         public void SaveSettings() => WriteAtomic(settingsPath, JsonUtility.ToJson(Settings, true));
 
         /// <summary>진행 데이터를 새로 만들고 바로 저장한다. 설정은 유지한다.</summary>

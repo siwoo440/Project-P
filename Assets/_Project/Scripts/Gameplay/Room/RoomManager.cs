@@ -14,7 +14,7 @@ namespace ProjectP.Gameplay.Room // 스테이지 방 이동 영역
             session.visitedPath ??= new List<int>(); // 이전 세션의 비어 있는 이동 기록 초기화
             if ((session.map?.rooms == null || session.map.rooms.Count == 0) && definition != null) // 이전에 유효한 맵이 만들어지지 않은 경우
             { // 첫 맵 생성 시작
-                session.map = StageMapGenerator.Generate(RunRandom.MapSeed(session.runSeed), definition.MinRoomCount, definition.MaxRoomCount, definition.RoomPool, definition.RespawnChance, definition.BossRoom); // 미방문 방까지 한 번 생성
+                session.map = StageMapGenerator.Generate(RunRandom.MapSeed(session.runSeed), definition.MinRoomCount, definition.MaxRoomCount, definition.RoomPool, definition.RespawnChance, definition.BossRoom, definition.CompleteOnGoalBattle); // 미방문 방과 지정된 목표까지 한 번 생성
                 session.currentRoomIndex = 0; // 새 스테이지의 입구 방
             } // 첫 맵 생성 끝
             if (Current != null && session.visitedPath.Count == 0) session.visitedPath.Add(session.currentRoomIndex); // 시작 방을 방문 기록에 포함

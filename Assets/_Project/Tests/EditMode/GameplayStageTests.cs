@@ -39,9 +39,7 @@ namespace ProjectP.Tests.EditMode // 스테이지 화면 검증 영역
             Assert.IsTrue(stage.TryContinueExploration()); // 방 이동 상태로 복귀
             Assert.IsTrue(stage.TryEnterBattle()); // 다음 방 전투 진입
             Assert.IsTrue(stage.TryFinishBattle(BattleOutcome.Victory, 25)); // 종료 조건을 만족한 방의 전투 결과
-            Assert.IsTrue(stage.TryCompleteStage()); // 보상에서 스테이지 종료 확정
-            Assert.AreEqual(GameplayStateType.Cleared, stage.State); // 스테이지 종료 패널 상태
-            Assert.IsFalse(stage.TryContinueExploration()); // 종료 후 같은 스테이지 이동 불가
+            Assert.IsFalse(stage.CanCompleteStage); // 실제 목표 방 전투 전에는 정산 불가
         } // 세션 상태 규칙 검사 끝
 
         [UnityTest] // 실제 Gameplay 씬의 위치와 상태 전환 검증
@@ -76,6 +74,7 @@ namespace ProjectP.Tests.EditMode // 스테이지 화면 검증 영역
             var sceneHandle = SceneManager.GetActiveScene().handle; // 씬 재로드 감지 기준
             Assert.That(session.map.rooms.Count, Is.InRange(6, 8)); // 정식 씬에서 생성한 전체 방의 수
             MoveThroughHudToBattle(hud.Stage); // 실제 표시된 연결 방향을 클릭해 전투 진입
+            if (session.currentRoomIndex == session.map.goalRoomId) session.map.goalRoomId = 0; // 이 테스트는 목표 종료와 별개인 일반 전투 보상 확인
             Assert.IsTrue(GameObject.Find("GameplayBattle") != null); // 실제 전투 상황 패널 표시
             Assert.IsTrue(puzzle.CanAct); // 전투에서 실제 보석 입력 가능
             Assert.AreEqual(hud.Stage.Rooms.Current.enemyIds.Count, Object.FindObjectsByType<EnemyHudView>(FindObjectsSortMode.None).Length); // 방 데이터의 적 실제 배치
@@ -103,6 +102,8 @@ namespace ProjectP.Tests.EditMode // 스테이지 화면 검증 영역
             deadline = Time.realtimeSinceStartup + 10f; // 실제 보드 처리 대기 제한
             while (puzzle.IsResolving && Time.realtimeSinceStartup < deadline) yield return null; // 낙하와 리필을 마치는 프레임
             Assert.AreEqual(GameplayStateType.Reward, hud.Stage.State); // 게임 규칙으로 승리한 뒤 자동 보상 전환
+            Assert.That(GameObject.Find("GameplayRewardInfo").GetComponent<TMP_Text>().text, Does.Contain("+30")); // 실제 지급한 일반 전투 임시 재화 화면
+            Assert.AreEqual(30, session.tempCurrency); // 일반 전투 보상 즉시 적립
             Assert.That(session.mainCurrentHp, Is.GreaterThan(87)); // 마지막 적 처치 이후의 회복 보석도 적용
             Assert.That(health.text, Does.Contain($"HP {session.mainCurrentHp} /")); // 세션의 최종 체력 표시
             GameObject.Find("GameplayRewardContinue").GetComponent<Button>().onClick.Invoke(); // 다음 이동으로 이어지는 버튼

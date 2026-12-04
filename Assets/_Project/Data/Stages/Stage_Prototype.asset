@@ -75,3 +75,4 @@ MonoBehaviour:
   rewardTableId: PROTO_STAGE_REWARD
   recommendedLevel: 1
   respawnChance: 0.25
+  completeOnGoalBattle: 1

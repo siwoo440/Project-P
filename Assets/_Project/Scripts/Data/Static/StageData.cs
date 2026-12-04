@@ -17,6 +17,7 @@ namespace ProjectP.Data // 스테이지 원본 데이터 영역
         [SerializeField] private string rewardTableId; // 스테이지 보상 테이블 식별자
         [SerializeField, Min(1)] private int recommendedLevel = 1; // 스테이지 선택 화면 권장 레벨
         [SerializeField, Range(0f, 1f)] private float respawnChance; // 빈 전투 방 재진입 시 적 출현 확률
+        [SerializeField] private bool completeOnGoalBattle; // 지정 프로토타입에서 목표 방 전투 승리로 클리어
 
         public string Id => stageId; // 스테이지 식별자
         public string ChapterId => chapterId; // 챕터 식별자
@@ -27,6 +28,7 @@ namespace ProjectP.Data // 스테이지 원본 데이터 영역
         public string RewardTableId => rewardTableId; // 결과가 참조할 보상 테이블
         public int RecommendedLevel => recommendedLevel; // 권장 캐릭터 레벨
         public float RespawnChance => respawnChance; // 빈 방 한 번 방문의 적 재등장 확률
+        public bool CompleteOnGoalBattle => completeOnGoalBattle; // 이 스테이지에 지정된 목표 방 종료 방식
 
         public StageRoomDefinition BossRoom // 챕터 마지막 스테이지의 보스 방 후보
         { // 지정 보스 방 조회 시작

@@ -10,7 +10,7 @@ namespace ProjectP.Gameplay.Room // 무작위 맵 생성 영역
         public const int MaxConnections = 3; // 방 하나의 이동 방향 상한
         private static readonly (int X, int Y)[] Directions = { (0, 1), (1, 0), (0, -1), (-1, 0) }; // 상하좌우의 격자 이동
 
-        public static StageMap Generate(int seed, int minRoomCount, int maxRoomCount, IReadOnlyList<StageRoomDefinition> pool, float respawnChance, StageRoomDefinition boss = null) // 정해진 시드의 새 맵 생성
+        public static StageMap Generate(int seed, int minRoomCount, int maxRoomCount, IReadOnlyList<StageRoomDefinition> pool, float respawnChance, StageRoomDefinition boss = null, bool combatGoal = false) // 정해진 시드의 새 맵 생성
         { // 스테이지 맵 생성 시작
             if (minRoomCount < 2 || maxRoomCount < minRoomCount || maxRoomCount == int.MaxValue) throw new ArgumentOutOfRangeException(nameof(minRoomCount)); // 범위 내에서 입구와 목표 후보 배치 가능 여부
             if (pool == null) throw new ArgumentNullException(nameof(pool)); // 생성할 방 후보 필수
@@ -36,7 +36,7 @@ namespace ProjectP.Gameplay.Room // 무작위 맵 생성 영역
             var goal = ends[random.Next(ends.Length)]; // 연결된 끝방 중 목표 후보 선택
             map.goalRoomId = goal.roomId; // 입구에서 도달할 목표 후보 저장
             if (boss != null) ReplaceRoom(map, goal, boss); // 챕터 보스는 목표 끝방에 배치
-            else if (!map.rooms.Any(room => room.IsBattle)) ReplaceRoom(map, goal, Pick(battles, random)); // 전투 방 없는 일반 맵만 목표 후보를 전투 방으로 변경
+            else if ((combatGoal && !goal.IsBattle) || !map.rooms.Any(room => room.IsBattle)) ReplaceRoom(map, goal, Pick(battles, random)); // 지정된 목표 전투나 맵의 유일한 전투 확보
             return map; // 전체 연결과 배치가 완성된 맵
         } // 스테이지 맵 생성 끝
 

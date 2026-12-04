@@ -35,6 +35,12 @@ namespace ProjectP.Data
         // --- 스테이지 임시 자원 (스테이지 종료 시 소멸) ---
         /// <summary>상점 전용 임시 재화. 영구 재화와 절대 섞지 않는다. 기획서 8.3, 8.4</summary>
         public int tempCurrency;
+        public int pendingExperience; // 스테이지 완료까지 받기만 한 경험치
+        public int pendingGrowthCurrency; // 스테이지 완료 시 받을 영구 재화
+        public bool stageRewardSettled; // 같은 도전의 클리어 정산 완료 여부
+        public int settledExperience; // 이번 스테이지에서 파티원마다 지급한 경험치
+        public int settledGrowthCurrency; // 이번 스테이지에서 지급한 총 영구 재화
+        public int settledFirstBonus; // 총 지급량에 포함된 최초 클리어 추가분
 
         /// <summary>상점에서 구매한 임시 강화. SaveData에 직접 쓰지 않는다. 기획서 12.11</summary>
         public List<TempBuff> tempBuffs = new List<TempBuff>();

@@ -14,6 +14,9 @@ namespace ProjectP.Gameplay.Stage // Gameplay 공통 화면 영역
     { // Gameplay 화면 시작
         [SerializeField] private TMP_Text objective; // 좌상단 현재 상태와 방 정보
         [SerializeField] private TMP_Text health; // 좌하단 메인 캐릭터와 체력
+        [SerializeField] private TMP_Text runCurrency; // 현재 스테이지에서만 쓰는 임시 재화
+        [SerializeField] private TMP_Text rewardInfo; // 이번 전투의 실제 지급 수치
+        [SerializeField] private TMP_Text clearInfo; // 스테이지 완료의 영구 정산 내역
         [SerializeField] private Button[] skills; // 오른쪽 대표 스킬 슬롯 네 개
         [SerializeField] private Button[] roomButtons; // 현재 방에 연결된 이동 방향 버튼
         [SerializeField] private PuzzleManager puzzle; // 정식 Gameplay의 실제 퍼즐 보드
@@ -43,14 +46,14 @@ namespace ProjectP.Gameplay.Stage // Gameplay 공통 화면 영역
             if (session != null) // 진입할 스테이지가 준비된 경우
             { // 스테이지 시작 준비
                 var definition = database.GetStage(session.stageId); // 세션이 요청한 스테이지 정의
-                Stage = new StageManager(session, definition); // 전달받은 세션에서 맵과 상태 구성
+                Stage = new StageManager(session, definition, id => database.GetReward(id)?.Values); // 세션과 정의에 따른 보상·상태 구성
                 stageMaxHp = session.party?.main?.maxHp ?? 0; // 전투 전 HUD의 기본 최대 체력
                 Stage.StateChanged += OnStageChanged; // 상태 전환과 실제 전투 진입 연결
                 OnStageChanged(Stage.State); // 저장된 진행 또는 새 입장 화면
             } // 스테이지 시작 준비 끝
             else Render(GameplayStateType.Exploration); // 직접 진입에서 세션 안내 표시
 
-            continueReward.onClick.AddListener(() => Stage?.TryContinueExploration()); // 확인한 보상에서 탐험 재개
+            continueReward.onClick.AddListener(ContinueReward); // 보상 확인 후 이동 또는 스테이지 정산
             retry.onClick.AddListener(() => Stage?.TryRetryBattle()); // 현재 방의 전투 상태에 재진입
             clearedReturn.onClick.AddListener(ReturnToMainHub); // 완료 화면에서 허브로 돌아가기
             missingReturn.onClick.AddListener(ReturnToMainHub); // 진입 정보가 없을 경우 허브로 돌아가기
@@ -155,10 +158,44 @@ namespace ProjectP.Gameplay.Stage // Gameplay 공통 화면 영역
             var hp = active?.PlayerHp ?? (state == GameplayStateType.Defeat ? 0 : session?.mainCurrentHp ?? 0); // 현재 전투 체력 또는 결과 상태 체력
             var shield = active?.Player.Shield > 0m ? $"\n보호막 {Math.Floor(active.Player.Shield)}" : ""; // 이번 턴의 보호막 추가 표시
             health.text = character == null ? "메인 캐릭터" : $"{character.characterId}  ·  HP {Math.Max(hp > 0m ? 1m : 0m, Math.Floor(hp))} / {stageMaxHp}{shield}"; // 공통 체력과 보호 상태
+            runCurrency.text = hasStage ? $"RunCurrency {session.tempCurrency}" : ""; // 전투와 이동에서 같은 재화 잔액 표시
+            RenderReward(session); // 현재 조우의 지급 결과와 클리어 정산 표시
             RenderSkills(session); // 대표 스킬 이름과 쿨타임 표시
             RenderEnemies(active); // 현재 전투에 등장하는 적과 행동 예고 표시
             RenderDirections(); // 이동 가능한 방향과 각 방의 유형 표시
         } // 공통 HUD 갱신 끝
+
+        private void RenderReward(SessionData session) // 실제로 지급한 방과 스테이지 보상 안내
+        { // 보상 화면 갱신 시작
+            if (session == null) return; // 진행 중 스테이지가 없는 화면 제외
+            var record = Stage.CurrentBattle; // 현재 방의 마지막 전투 지급 기록
+            var respawn = record?.respawned == true ? "재등장 전투 · " : ""; // 반값 보상의 전투 유형 안내
+            rewardInfo.text = record?.rewardClaimed == true ? $"{respawn}RunCurrency +{record.grantedRunCurrency}" : "보상을 확인합니다."; // 이미 확정한 실제 지급 수치 표시
+            continueReward.GetComponentInChildren<TMP_Text>().text = Stage.CanCompleteStage ? "정산" : "계속"; // 목표 방 클리어인지에 따라 다음 단계 표시
+            var firstBonus = session.settledFirstBonus > 0 ? $" · 최초 보상 +{session.settledFirstBonus}" : ""; // 최초 추가 재화 표시
+            clearInfo.text = $"편성 캐릭터 경험치 +{session.settledExperience}  ·  GrowthCurrency +{session.settledGrowthCurrency}{firstBonus}"; // 디스크에 확정한 정산 결과 표시
+        } // 보상 화면 갱신 끝
+
+        private void ContinueReward() // 보상에서 다음 방 또는 스테이지 종료로 진행
+        { // 보상 버튼 처리 시작
+            if (Stage == null) return; // 세션 없는 상태에서 보상 조작 차단
+            if (!Stage.CanCompleteStage) // 이 조우가 스테이지 완료 조건을 충족하지 않은 경우
+            { // 탐험 재개 시작
+                Stage.TryContinueExploration(); // 현재 결과를 유지하고 연결 방향 다시 표시
+                return; // 정산 호출 생략
+            } // 탐험 재개 끝
+
+            try // 정산 보상과 첫 클리어 기록을 한 번에 저장
+            { // 영구 보상 저장 시작
+                var save = GameServices.Save; // 전역 저장 데이터의 실제 서비스
+                if (!Stage.TrySettleStage(save.CopyForUpdate(), save.Commit)) rewardInfo.text = "정산할 편성 정보를 확인하세요."; // 새 저장 후보를 확정한 뒤 결과 표시
+            } // 영구 보상 저장 끝
+            catch (Exception failure) // 저장하지 못한 경우 세션을 보상 화면에 유지
+            { // 저장 실패 표시 시작
+                Debug.LogWarning($"[GameplayUIController] 스테이지 정산 실패 {failure.GetType().Name}"); // 문제 종류 기록
+                rewardInfo.text = "정산을 저장하지 못했습니다. 다시 시도하세요."; // 다시 시도 가능한 상태 안내
+            } // 저장 실패 표시 끝
+        } // 보상 버튼 처리 끝
 
         private void RenderSkills(SessionData session) // 공통 대표 스킬 슬롯의 실제 가용성 표시
         { // 스킬 HUD 갱신 시작

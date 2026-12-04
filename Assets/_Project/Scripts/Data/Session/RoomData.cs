@@ -45,6 +45,7 @@ namespace ProjectP.Data // 런타임 탐험 데이터 영역
         public bool respawned; // 재등장 보상에 사용할 조우 분류
         public bool cleared; // 실제로 승리해 빈 방으로 전환한 상태
         public bool rewardClaimed; // 보상 지급 여부를 기록할 조우별 값
+        public int grantedRunCurrency; // 이번 조우에서 실제로 지급한 임시 재화
     } // 전투 기록 끝
 
     [Serializable] // 스테이지 진행 동안 방별 상점 방문 상태 보관
