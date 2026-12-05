@@ -44,7 +44,15 @@ MonoBehaviour:
     enemyGroupId: BOSS_GROUP_CH01
     enemyIds:
     - BOSS_CH1_01
+  - roomId: CORE_APPROACH_EVENT
+    roomType: 5
+    weight: 0
+    eventId: PROTO_EVENT_01
   bossRoomId: CORE_BOSS
+  bossApproachEventRoomId: CORE_APPROACH_EVENT
+  arrivalStory: {fileID: 11400000, guid: d33a9fc6007641280003000001000001, type: 2}
+  coreStory: {fileID: 11400000, guid: d33a9fc6007641280003000001000002, type: 2}
+  chapterUnlock: {fileID: 11400000, guid: d33a9fc6007641280002000001000000, type: 2}
   rewardTableId: PROTO_STAGE_REWARD
   recommendedLevel: 5
   respawnChance: 0.25

@@ -1,0 +1,28 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0bccedb82424f6200a7a620c9e6fa2df, type: 3}
+  m_Name: Enemy_BOSS_CH2_01
+  m_EditorClassIdentifier: ProjectP.Runtime::ProjectP.Data.EnemyData
+  id: BOSS_CH2_01
+  previewName: 제2지역의 수호자
+  rank: 2
+  role: 2
+  baseStats:
+    maxHp: 3300
+    physicalAttack: 158
+    magicAttack: 138
+    defense: 80
+    resistance: 80
+  baseActionCount: 2
+  actionPattern: []
+  boss: {fileID: 11400000, guid: bcfbe9f2e56c4c319172224659db8eae, type: 2}
+  portrait: {fileID: 21300000, guid: 5ba9d4eb8647f14290a010a66ea584ab, type: 3}

@@ -7,6 +7,8 @@ namespace ProjectP.Data // 스테이지 원본 데이터 영역
     [CreateAssetMenu(fileName = "Stage", menuName = "Project P/Stage Data")] // 에디터에서 새 스테이지 정의 생성
     public sealed class StageData : ScriptableObject // 전체 방 수와 랜덤 배치를 조정하는 원본
     { // 스테이지 에셋 시작
+        public const int ChapterCount = 5; // 진행 가능한 전체 챕터 수
+        public const int StagesPerChapter = 5; // 챕터 안의 스테이지 수
         [SerializeField] private string stageId; // 스테이지 식별자
         [SerializeField] private string chapterId; // 소속 챕터 식별자
         [SerializeField, Min(1)] private int stageIndexInChapter = 1; // 챕터 안의 스테이지 순번
@@ -14,6 +16,10 @@ namespace ProjectP.Data // 스테이지 원본 데이터 영역
         [SerializeField, Min(2)] private int maxRoomCount = 8; // 미선택 방을 포함한 전체 방의 최대 수
         [SerializeField] private List<StageRoomDefinition> roomPool = new List<StageRoomDefinition>(); // 타입과 가중치가 있는 방 후보
         [SerializeField] private string bossRoomId; // 챕터 보스 방 후보 식별자
+        [SerializeField] private string bossApproachEventRoomId; // 보스 경로의 사건 방 키
+        [SerializeField] private StoryData arrivalStory; // 스테이지 입구의 지역 진입 장면
+        [SerializeField] private StoryData coreStory; // 보스 승리 후 핵심 회복 장면
+        [SerializeField] private CharacterData chapterUnlock; // 핵심 회복 시 함께 해금할 후보
         [SerializeField] private string rewardTableId; // 스테이지 보상 테이블 식별자
         [SerializeField, Min(1)] private int recommendedLevel = 1; // 스테이지 선택 화면 권장 레벨
         [SerializeField, Range(0f, 1f)] private float respawnChance; // 빈 전투 방 재진입 시 적 출현 확률
@@ -31,12 +37,18 @@ namespace ProjectP.Data // 스테이지 원본 데이터 영역
         public int RecommendedLevel => recommendedLevel; // 권장 캐릭터 레벨
         public float RespawnChance => respawnChance; // 빈 방 한 번 방문의 적 재등장 확률
         public bool CompleteOnGoalBattle => completeOnGoalBattle; // 이 스테이지에 지정된 목표 방 종료 방식
+        public StoryData ArrivalStory => arrivalStory; // 이 도전의 지역 진입 장면
+        public StoryData CoreStory => coreStory; // 챕터 정산 전 핵심 회복 장면
+        public CharacterData ChapterUnlock => chapterUnlock; // 챕터 클리어와 함께 등록할 캐릭터
+        public StageRoomDefinition BossApproachEvent => string.IsNullOrWhiteSpace(bossApproachEventRoomId) ? null // 지정 경로 사건 사용 여부
+            : roomPool.Find(room => room != null && room.Type == RoomType.Event && room.Id == bossApproachEventRoomId) // 지정한 사건 방 후보 조회
+                ?? throw new InvalidOperationException($"보스 앞 사건 방 정의가 없습니다. {stageId}"); // 잘못된 챕터 연결 원본 안내
 
         public StageRoomDefinition BossRoom // 챕터 마지막 스테이지의 보스 방 후보
         { // 지정 보스 방 조회 시작
             get // 생성기가 사용할 보스 룸 데이터
             { // 보스 방 후보 결정 시작
-                if (stageIndexInChapter != 5) return null; // 일반 스테이지는 보스 방 배치 제외
+                if (stageIndexInChapter != StagesPerChapter) return null; // 일반 스테이지는 보스 방 배치 제외
                 return roomPool.Find(room => room != null && room.Type == RoomType.Boss && room.Id == bossRoomId) // 등록된 보스 후보를 식별자로 조회
                     ?? throw new InvalidOperationException($"보스 방 정의가 없습니다. {stageId}"); // 보스 스테이지의 필수 데이터 검증
             } // 보스 방 후보 결정 끝

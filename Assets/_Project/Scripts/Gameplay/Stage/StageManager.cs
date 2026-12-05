@@ -40,14 +40,17 @@ namespace ProjectP.Gameplay.Stage // Gameplay 상태 관리 영역
         public GameplayStateType State => Session.gameplayState; // 같은 씬의 현재 상태
         public RoomShopProgress CurrentShop => Session.shopStates.Find(record => record?.roomId == Session.currentRoomIndex); // 현재 방의 저장된 진열 조회
         public EventData CurrentEvent => eventLookup?.Invoke(Rooms.Current?.eventId); // 현재 방의 사건과 선택지 조회
-        public StoryData CurrentStory => storyLookup?.Invoke(Rooms.Current?.storyId); // 현재 방의 스토리 장면 조회
+        public StoryData CurrentStory => IsRestoringCore ? definition.CoreStory : storyLookup?.Invoke(Rooms.Current?.storyId); // 핵심 회복 또는 현재 방의 장면 조회
+        public bool CanBeginCoreStory => State == GameplayStateType.Reward && IsCompletedGoalBattle && CoreStoryPending; // 보스 승리 후 아직 읽지 않은 핵심 회복 장면
+        private bool CoreStoryPending => definition?.CoreStory != null && !Session.storyFlags.Contains(definition.CoreStory.CompletionFlag); // 도전 내 핵심 회복 진행 여부
+        private bool IsRestoringCore => State == GameplayStateType.Story && IsCompletedGoalBattle && CoreStoryPending; // 보스를 처치한 방의 후속 스토리 상태
         internal static bool IsCombatState(GameplayStateType state) => state is GameplayStateType.Battle or GameplayStateType.Boss; // 같은 조우 흐름을 사용하는 전투와 보스 상태
         private GameplayStateType CurrentCombatState => Rooms.Current?.roomType == RoomType.Boss ? GameplayStateType.Boss : GameplayStateType.Battle; // 실제 방 종류의 전투 상태
         public event Action<GameplayStateType> StateChanged; // 공통 HUD에 새 상태 알림
 
         public bool RestoreCheckpointState() // 다음 게임 진입에 맞춰 마지막 저장 상태 정규화
         { // 저장 상태 복원 시작
-            if (State == GameplayStateType.Reward && CurrentBattle?.cleared == true && Rooms.Current?.isEmpty == true && !CanCompleteStage) // 이미 처리한 일반 전투 방의 이어하기
+            if (State == GameplayStateType.Reward && CurrentBattle?.cleared == true && Rooms.Current?.isEmpty == true && !IsCompletedGoalBattle) // 정산이나 핵심 회복이 남지 않은 일반 전투 방의 이어하기
             { // 클리어한 빈 방의 이동 상태 복원 시작
                 Session.gameplayState = GameplayStateType.Exploration; // 보상 처리 이후 빈 방에서 이동 재개
                 return true; // 화면에서 다시 표시할 새 확정 상태
@@ -182,30 +185,37 @@ namespace ProjectP.Gameplay.Stage // Gameplay 상태 관리 영역
         public bool TryRecover(int maxHp, Action<SessionData> persist) // 실제 회복 소비와 체크포인트 적용
         { // 회복 확인 처리 시작
             if (State != GameplayStateType.Recovery || Rooms.Current?.VisibleType != RoomType.Recovery) return false; // 현재 미처리 회복 방만 허용
-            return CommitRoomProgress(RecoveryAmount(maxHp), Rooms.Current.storyPage, true, null, persist); // 회복과 사용 완료를 한 번에 확정
+            return CommitRoomProgress(RecoveryAmount(maxHp), Rooms.Current.storyPage, GameplayStateType.Exploration, null, persist); // 회복과 사용 완료를 한 번에 확정
         } // 회복 확인 처리 끝
+
+        public bool TryBeginCoreStory(Action<SessionData> persist) // 보스 승리의 후속 핵심 회복 장면 저장
+        { // 핵심 회복 진입 시작
+            return CanBeginCoreStory && CommitRoomProgress(0, 0, GameplayStateType.Story, null, persist); // 보스 방을 비운 채 회복 장면의 첫 페이지 준비
+        } // 핵심 회복 진입 끝
 
         public bool TryAdvanceStory(Action<SessionData> persist) // 현재 장면의 다음 페이지 또는 종료 적용
         { // 이야기 진행 시작
-            if (State != GameplayStateType.Story || Rooms.Current?.VisibleType != RoomType.Story) return false; // 스토리 방에서만 이야기 진행
+            var core = IsRestoringCore; // 일반 장면과 핵심 회복의 복귀 상태 구분
+            if (State != GameplayStateType.Story || (!core && Rooms.Current?.VisibleType != RoomType.Story)) return false; // 스토리 방과 보스의 후속 장면만 진행
             var story = CurrentStory; // 실제 재생 중인 스토리 원본
             var page = Rooms.Current.storyPage; // 이미 표시한 대화의 배열 번호
             var finished = page >= (story?.Pages.Count ?? 0) - 1; // 다음 페이지 없이 이동으로 돌아가는 시점
-            return CommitRoomProgress(0, finished ? page : page + 1, finished, story?.CompletionFlag, persist); // 한 페이지 또는 장면 완료 저장
+            GameplayStateType? nextState = finished ? core ? GameplayStateType.Reward : GameplayStateType.Exploration : null; // 완료 여부와 정산 또는 이동 복귀
+            return CommitRoomProgress(0, finished ? page : page + 1, nextState, story?.CompletionFlag, persist); // 읽던 위치나 완료 플래그의 확정
         } // 이야기 진행 끝
 
-        private bool CommitRoomProgress(int heal, int page, bool finished, string flag, Action<SessionData> persist) // 회복과 이야기 확인의 공통 저장 경계
+        private bool CommitRoomProgress(int heal, int page, GameplayStateType? nextState, string flag, Action<SessionData> persist) // 회복과 이야기 확인의 공통 저장 경계
         { // 방 상호작용 저장 시작
             var room = Rooms.Current; // 이전 상태를 복구할 현재 방
             var before = (Session.mainCurrentHp, room.storyPage, room.isEmpty, Session.gameplayState); // 쓰기 실패 시 유지할 이전 값
-            var addedFlag = finished && !string.IsNullOrEmpty(flag) && !Session.storyFlags.Contains(flag); // 끝까지 본 새 이야기의 플래그 확인
+            var addedFlag = nextState.HasValue && !string.IsNullOrEmpty(flag) && !Session.storyFlags.Contains(flag); // 끝까지 본 새 이야기의 플래그 확인
             Session.mainCurrentHp += heal; // 실제 방에서 회복한 정수 체력
             room.storyPage = page; // 다음에 표시할 대화 페이지
             if (addedFlag) Session.storyFlags.Add(flag); // 이야기 완료 플래그를 세션에 한 번 추가
-            if (finished) // 확인이나 대화 종료 시만 방을 완료
+            if (nextState.HasValue) // 체크포인트가 확정할 상태 전환 존재
             { // 완료한 방의 탐험 전환 시작
                 room.isEmpty = true; // 사용한 회복이나 스토리 재실행 차단
-                Session.gameplayState = GameplayStateType.Exploration; // 확인 후 연결 방 탐험 허용
+                Session.gameplayState = nextState.Value; // 상호작용 이후 탐험 또는 챕터 정산 상태
             } // 완료한 방의 탐험 전환 끝
             try // 모든 변경을 현재 도전과 함께 저장
             { // 체크포인트 쓰기 시작
@@ -231,14 +241,16 @@ namespace ProjectP.Gameplay.Stage // Gameplay 상태 관리 영역
             return TryTransition(GameplayStateType.Defeat, CurrentCombatState); // 같은 방의 전투 종류로 다시 시작
         } // 전투 재도전 끝
 
-        public bool TryContinueExploration() => TryTransition(GameplayStateType.Reward, GameplayStateType.Exploration); // 보상 확인 후 방 이동 재개
+        public bool TryContinueExploration() => !IsCompletedGoalBattle && TryTransition(GameplayStateType.Reward, GameplayStateType.Exploration); // 목표 전투가 아닌 방의 보상 이후 탐험 재개
 
-        public bool CanCompleteStage // 현재 전투 결과에 스테이지 종료 조건 적용
+        public bool CanCompleteStage => State == GameplayStateType.Reward && IsCompletedGoalBattle && !CoreStoryPending; // 핵심 회복 확인을 마친 목표 방 보상만 정산
+
+        private bool IsCompletedGoalBattle // 현재 방의 전투 결과에 스테이지 종료 조건 적용
         { // 스테이지 정산 조건 시작
             get // 보상 확인 이후 영구 정산 가능 여부
             { // 현재 방 상태 확인 시작
                 var room = Rooms.Current; // 현재 보상을 받은 방
-                return State == GameplayStateType.Reward && !Session.stageRewardSettled && CurrentBattle?.cleared == true // 완료된 유효 조우와 미정산 세션
+                return !Session.stageRewardSettled && CurrentBattle?.cleared == true // 완료된 유효 조우와 미정산 세션
                     && room != null && Session.map?.goalRoomId == room.roomId // 지정한 목표 위치의 실제 전투
                     && (room.roomType == RoomType.Boss || definition?.CompleteOnGoalBattle == true); // 챕터 보스 또는 종료 조건을 지정한 스테이지
             } // 현재 방 상태 확인 끝
@@ -249,14 +261,22 @@ namespace ProjectP.Gameplay.Stage // Gameplay 상태 관리 영역
             if (!CanCompleteStage) return false; // 올바른 완료 조건과 같은 도전의 중복 검사
             var values = rewardLookup?.Invoke(definition?.RewardTableId) ?? RewardSettlement.DefaultStage; // 스테이지 보상표와 기본 정산 수치 선택
             if (!RewardSettlement.TryApplyStage(Session, candidate, values, out var result)) return false; // 유효한 네 편성의 보상과 최초 완료 기록 준비
+            var unlockedId = ""; // 이번에 처음으로 등록한 신규 캐릭터 식별자
+            if (definition?.BossRoom != null) // 챕터의 마지막 스테이지 정산
+            { // 다음 챕터와 캐릭터 등록 시작
+                if (definition.ChapterNumber is > 0 and < StageData.ChapterCount) candidate.currentChapter = Math.Max(candidate.currentChapter, definition.ChapterNumber + 1); // 새 챕터 개방 또는 이전 진행 유지
+                if (CharacterRoster.TryUnlock(candidate, definition.ChapterUnlock)) unlockedId = definition.ChapterUnlock.Id; // 새 캐릭터를 같은 저장 후보에 등록
+            } // 다음 챕터와 캐릭터 등록 끝
             persist(candidate); // 성장과 최초 기록을 하나의 저장으로 기록
             Session.stageRewardSettled = true; // 저장 성공 시에만 이 도전의 정산 종료
             Session.settledExperience = result.Experience; // 클리어 화면의 경험치 지급량
             Session.settledGrowthCurrency = result.Growth; // 클리어 화면의 총 성장 재화
             Session.settledFirstBonus = result.FirstBonus; // 최초 보상 증가량 표시
+            Session.settledUnlockedCharacterId = unlockedId; // 한 번만 해금된 캐릭터 결과 표시
             Session.pendingExperience = 0; // 정산을 마친 누적 경험치 비움
             Session.pendingGrowthCurrency = 0; // 정산을 마친 누적 성장 재화 비움
             Session.tempCurrency = 0; // 스테이지 안에서만 쓰는 재화 소멸
+            Session.nextRoomCurrency = 0; // 끝난 도전에서 예약한 방 효과 소멸
             Session.tempBuffs.Clear(); // 종료한 스테이지의 임시 강화 소멸
             return TryTransition(GameplayStateType.Reward, GameplayStateType.Cleared); // 정산 뒤 허브 복귀 화면으로 전환
         } // 스테이지 보상 확정 끝

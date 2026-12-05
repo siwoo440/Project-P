@@ -43,6 +43,7 @@ namespace ProjectP.Data
         public int settledExperience; // 이번 스테이지에서 파티원마다 지급한 경험치
         public int settledGrowthCurrency; // 이번 스테이지에서 지급한 총 영구 재화
         public int settledFirstBonus; // 총 지급량에 포함된 최초 클리어 추가분
+        public string settledUnlockedCharacterId; // 챕터 정산에서 새로 등록된 캐릭터
 
         /// <summary>상점에서 구매한 임시 강화. SaveData에 직접 쓰지 않는다. 기획서 12.11</summary>
         public List<TempBuff> tempBuffs = new List<TempBuff>();

@@ -224,14 +224,20 @@ namespace ProjectP.Gameplay.Stage // Gameplay 공통 화면 영역
             var record = Stage.CurrentBattle; // 현재 방의 마지막 전투 지급 기록
             var respawn = record?.respawned == true ? "재등장 전투 · " : ""; // 반값 보상의 전투 유형 안내
             rewardInfo.text = record?.rewardClaimed == true ? $"{respawn}RunCurrency +{record.grantedRunCurrency}" : "보상을 확인합니다."; // 이미 확정한 실제 지급 수치 표시
-            continueReward.GetComponentInChildren<TMP_Text>().text = Stage.CanCompleteStage ? "정산" : "계속"; // 목표 방 클리어인지에 따라 다음 단계 표시
+            continueReward.GetComponentInChildren<TMP_Text>().text = Stage.CanBeginCoreStory ? "핵심 회복" : Stage.CanCompleteStage ? "정산" : "계속"; // 보스 이후 회복 장면 또는 결과 안내
             var firstBonus = session.settledFirstBonus > 0 ? $" · 최초 보상 +{session.settledFirstBonus}" : ""; // 최초 추가 재화 표시
-            clearInfo.text = $"편성 캐릭터 경험치 +{session.settledExperience}  ·  GrowthCurrency +{session.settledGrowthCurrency}{firstBonus}"; // 디스크에 확정한 정산 결과 표시
+            var unlocked = string.IsNullOrEmpty(session.settledUnlockedCharacterId) ? "" : $" · 신규 캐릭터 {session.settledUnlockedCharacterId}"; // 같은 저장에 등록한 신규 해금 안내
+            clearInfo.text = $"편성 캐릭터 경험치 +{session.settledExperience}  ·  GrowthCurrency +{session.settledGrowthCurrency}{firstBonus}{unlocked}"; // 디스크에 확정한 정산 결과 표시
         } // 보상 화면 갱신 끝
 
         private void ContinueReward() // 보상에서 다음 방 또는 스테이지 종료로 진행
         { // 보상 버튼 처리 시작
             if (Stage == null) return; // 세션 없는 상태에서 보상 조작 차단
+            if (Stage.CanBeginCoreStory) // 아직 회복하지 않은 챕터 핵심
+            { // 핵심 회복 후속 장면 시작
+                CommitInteraction(() => Stage.TryBeginCoreStory(GameServices.Save.SaveCheckpoint)); // 마지막 방에서 스토리와 페이지 저장
+                return; // 회복 장면을 마친 뒤 정산
+            } // 핵심 회복 후속 장면 끝
             if (!Stage.CanCompleteStage) // 이 조우가 스테이지 완료 조건을 충족하지 않은 경우
             { // 탐험 재개 시작
                 Stage.TryContinueExploration(); // 현재 결과를 유지하고 연결 방향 다시 표시

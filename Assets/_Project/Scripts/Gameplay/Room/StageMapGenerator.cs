@@ -10,7 +10,7 @@ namespace ProjectP.Gameplay.Room // 무작위 맵 생성 영역
         public const int MaxConnections = 3; // 방 하나의 이동 방향 상한
         private static readonly (int X, int Y)[] Directions = { (0, 1), (1, 0), (0, -1), (-1, 0) }; // 상하좌우의 격자 이동
 
-        public static StageMap Generate(int seed, int minRoomCount, int maxRoomCount, IReadOnlyList<StageRoomDefinition> pool, float respawnChance, StageRoomDefinition boss = null, bool combatGoal = false) // 정해진 시드의 새 맵 생성
+        public static StageMap Generate(int seed, int minRoomCount, int maxRoomCount, IReadOnlyList<StageRoomDefinition> pool, float respawnChance, StageRoomDefinition boss = null, bool combatGoal = false, StageRoomDefinition approachEvent = null) // 정해진 시드의 새 맵 생성
         { // 스테이지 맵 생성 시작
             if (minRoomCount < 2 || maxRoomCount < minRoomCount || maxRoomCount == int.MaxValue) throw new ArgumentOutOfRangeException(nameof(minRoomCount)); // 범위 내에서 입구와 목표 후보 배치 가능 여부
             if (pool == null) throw new ArgumentNullException(nameof(pool)); // 생성할 방 후보 필수
@@ -33,8 +33,11 @@ namespace ProjectP.Gameplay.Room // 무작위 맵 생성 영역
             } // 다음 방 배치 끝
 
             var ends = map.rooms.Where(room => room.roomId > 0 && room.connectedRoomIds.Count == 1).ToArray(); // 입구를 제외한 막다른 방 후보
+            if (approachEvent != null) ends = ends.Where(room => room.connectedRoomIds[0] != 0).ToArray(); // 보스 앞 사건이 들어갈 중간 방을 확보
+            if (ends.Length == 0) throw new InvalidOperationException("보스와 사건을 배치할 연결 방이 부족합니다."); // 장면 진행을 연결할 수 없는 맵 설정
             var goal = ends[random.Next(ends.Length)]; // 연결된 끝방 중 목표 후보 선택
             map.goalRoomId = goal.roomId; // 입구에서 도달할 목표 후보 저장
+            if (approachEvent != null) ReplaceRoom(map, map.rooms[goal.connectedRoomIds[0]], approachEvent); // 보스에 가기 전에 해결하는 사건 방 배치
             if (boss != null) ReplaceRoom(map, goal, boss); // 챕터 보스는 목표 끝방에 배치
             else if ((combatGoal && !goal.IsBattle) || !map.rooms.Any(room => room.IsBattle)) ReplaceRoom(map, goal, Pick(battles, random)); // 지정된 목표 전투나 맵의 유일한 전투 확보
             return map; // 전체 연결과 배치가 완성된 맵

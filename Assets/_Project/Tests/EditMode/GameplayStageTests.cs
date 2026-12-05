@@ -388,8 +388,14 @@ namespace ProjectP.Tests.EditMode // 스테이지 화면 검증 영역
             var hud = Object.FindFirstObjectByType<GameplayUIController>(); // 현재 실제 게임 화면
             var stage = hud.Stage; // 도전에서 생성한 보스 방과 경로
             Assert.AreEqual("STAGE_CH01_05", stage.Session.stageId); // 허브에서 선택한 스테이지 원본 확인
+            Assert.IsFalse(StageEntry.IsUnlocked(GameServices.Data.Database.GetStage("STAGE_CH02_01"), ReadTestSave())); // 핵심 회복 전 다음 지역 잠금
+            Assert.AreEqual(GameplayStateType.Story, stage.State); // 보스 스테이지 입구의 지역 문맥 표시
+            ClickGameplay("GameplayStoryNext"); // 첫 지역 소개에서 다음 문장
+            ClickGameplay("GameplayStoryNext"); // 지역 소개를 마치고 실제 이동
             MoveThroughHudToBattle(stage, stage.Session.map.goalRoomId); // 생성된 지도에서 보스 방을 실제로 찾아가기
             Assert.AreEqual(GameplayStateType.Boss, stage.State); // 동일 씬의 보스 전투 상태
+            var bossNeighbor = stage.Rooms.GetRoom(stage.Rooms.Current.connectedRoomIds[0]); // 보스 방 앞에 있는 사건 방
+            Assert.AreEqual("SALVAGE", bossNeighbor.eventChoiceId); // 보스에 오기 전에 실제 사건 선택 저장
             var card = Object.FindFirstObjectByType<EnemyHudView>(); // 현재 표시하는 보스 카드
             Assert.AreEqual("HP 3000 / 3000", card.transform.Find("HpLabel").GetComponent<TMP_Text>().text); // 실제 체력 표시
             Assert.That(card.transform.Find("NameLabel").GetComponent<TMP_Text>().text, Does.Contain("페이즈 1")); // 첫 행동 패턴의 화면 안내
@@ -408,9 +414,23 @@ namespace ProjectP.Tests.EditMode // 스테이지 화면 검증 영역
             ClickGameplay("GameplayBattlePass"); // 다음 턴 시작의 실제 전투 승리 판정
             Assert.AreEqual(GameplayStateType.Reward, stage.State); // 실제 보스 처치의 보상 확인
             Assert.AreEqual(0, stage.CurrentBattle.grantedRunCurrency); // 보스는 스테이지 클리어에서만 지급
-            ClickGameplay("GameplayRewardContinue"); // 보스 결과 확인 이후 완료 화면
+            ClickGameplay("GameplayRewardContinue"); // 승리 확인 후 핵심 회복 스토리 시작
+            Assert.AreEqual(GameplayStateType.Story, stage.State); // 보상을 먼저 지급하지 않는 핵심 회복
+            ClickGameplay("GameplayStoryNext"); // 핵심 회복의 마지막 페이지에서 일시 중단
+            yield return ResumeFromDisk(); // 파일에 저장된 보스 이후 페이지에서 이어하기
+            stage = Object.FindFirstObjectByType<GameplayUIController>().Stage; // 디스크에서 복구한 챕터 도전
+            Assert.AreEqual(GameplayStateType.Story, stage.State); // 체크포인트가 보스 승리 후 장면을 다시 열기
+            Assert.AreEqual(1, stage.Rooms.Current.storyPage); // 마지막 핵심 회복 장면의 페이지 보존
+            ClickGameplay("GameplayStoryNext"); // 핵심 회복 완료 플래그 확정
+            Assert.AreEqual(GameplayStateType.Reward, stage.State); // 끝낸 핵심 회복 뒤 영구 정산 준비
+            ClickGameplay("GameplayRewardContinue"); // 보상과 다음 챕터를 함께 저장
             Assert.AreEqual(GameplayStateType.Cleared, stage.State); // 보스 스테이지 정산 완료
-            Assert.IsTrue(ReadTestSave().clearedStageIds.Contains("STAGE_CH01_05")); // 클리어 저장 검증
+            var saved = ReadTestSave(); // 원자적으로 확정한 진행 파일
+            Assert.IsTrue(saved.clearedStageIds.Contains("STAGE_CH01_05")); // 클리어 저장 검증
+            Assert.AreEqual(2, saved.currentChapter); // 다음 챕터 진입 해금
+            Assert.IsTrue(StageEntry.IsUnlocked(GameServices.Data.Database.GetStage("STAGE_CH02_01"), saved)); // 실제 다음 챕터 입장 가능 처리
+            CollectionAssert.Contains(saved.unlockedCharacterIds, "CH017"); // 새 캐릭터 보유 목록 등록
+            Assert.AreEqual("SKILL_CH017_01", saved.characters.Find(progress => progress.characterId == "CH017").selectedSkillId); // 신규 캐릭터 편성과 스킬 강화의 기본 기록
             yield return new ExitPlayMode(); // 보스 정식 씬 검증 종료
         } // 첫 보스 화면 통합 검사 끝
 
@@ -619,11 +639,12 @@ namespace ProjectP.Tests.EditMode // 스테이지 화면 검증 영역
                 var button = GameObject.Find($"GameplayMove{slot + 1}").GetComponent<Button>(); // 정식 Gameplay 이동 버튼
                 Assert.IsTrue(button.interactable); // 유효한 연결 방향만 표시되는지 확인
                 var intermediate = stage.Rooms.GetRoom(destination); // 검증 경로에 무작위로 배치된 방
-                if (intermediate.VisibleType is RoomType.Event or RoomType.Story or RoomType.Recovery) intermediate.roomType = RoomType.Empty; // 전투 전용 검사에서 별개 방 상호작용 제외
+                if (intermediate.VisibleType is RoomType.Story or RoomType.Recovery || (goal < 0 && intermediate.VisibleType == RoomType.Event)) intermediate.roomType = RoomType.Empty; // 전투 전용 검사에서 불필요한 상호작용 제외
                 if (goal >= 0 && destination != goal && intermediate.IsBattle) intermediate.roomType = RoomType.Empty; // 지정 보스 검증에서 중간 전투 생략
                 button.onClick.Invoke(); // 씬의 실제 이동 입력 사용
                 Assert.AreEqual(destination, stage.Session.currentRoomIndex); // 선택한 방으로 들어갔는지 확인
                 if (stage.State == GameplayStateType.Shop) GameObject.Find("GameplayShopLeave").GetComponent<Button>().onClick.Invoke(); // 실제 경로의 상점을 나가고 이동 계속
+                if (stage.State == GameplayStateType.Event) ClickGameplay("GameplayEventChoice2"); // 보스 앞 사건의 실제 선택을 확정
             } // 다음 연결 방 선택 끝
         } // 실제 전투 경로 찾기 끝
 

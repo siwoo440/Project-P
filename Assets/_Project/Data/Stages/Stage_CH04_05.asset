@@ -1,0 +1,59 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f2e50464e06ae1c4c020f1d57ff64ea1, type: 3}
+  m_Name: Stage_CH04_05
+  m_EditorClassIdentifier: ProjectP.Runtime::ProjectP.Data.StageData
+  stageId: STAGE_CH04_05
+  chapterId: CHAPTER_04
+  stageIndexInChapter: 5
+  minRoomCount: 6
+  maxRoomCount: 8
+  roomPool:
+  - roomId: CORE_BATTLE
+    roomType: 0
+    weight: 35
+    enemyGroupId: PROTO_ENEMY_GROUP_02
+    enemyIds:
+    - EN002
+    - EN003
+    rewardId: PROTO_REWARD_BATTLE
+  - roomId: CORE_SHOP
+    roomType: 3
+    weight: 30
+    shopId: PROTO_SHOP_01
+  - roomId: CORE_RECOVERY
+    roomType: 4
+    weight: 20
+    recoveryPercent: 30
+  - roomId: CORE_STORY
+    roomType: 7
+    weight: 15
+    storyId: PROTO_STORY_01
+  - roomId: CORE_BOSS
+    roomType: 2
+    weight: 0
+    enemyGroupId: BOSS_GROUP_CH04
+    enemyIds:
+    - BOSS_CH4_01
+  - roomId: CORE_APPROACH_EVENT
+    roomType: 5
+    weight: 0
+    eventId: PROTO_EVENT_01
+  bossRoomId: CORE_BOSS
+  bossApproachEventRoomId: CORE_APPROACH_EVENT
+  arrivalStory: {fileID: 11400000, guid: d33a9fc6007641280003000004000001, type: 2}
+  coreStory: {fileID: 11400000, guid: d33a9fc6007641280003000004000002, type: 2}
+  chapterUnlock: {fileID: 11400000, guid: d33a9fc6007641280002000004000000, type: 2}
+  rewardTableId: PROTO_STAGE_REWARD
+  recommendedLevel: 20
+  respawnChance: 0.25
+  completeOnGoalBattle: 0

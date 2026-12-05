@@ -1,0 +1,21 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: bf20976150e64130b2a665ab75f57f5b, type: 3}
+  m_Name: Story_CH02_Core
+  m_EditorClassIdentifier: ProjectP.Runtime::ProjectP.Data.StoryData
+  id: STORY_CH02_CORE
+  title: 제2지역 핵심 회복
+  illustration: {fileID: 21300000, guid: a24f3db8f57365740b42082422b44abf, type: 3}
+  completionFlag: STORY_CH02_CORE_COMPLETE
+  pages:
+  - 파티가 남은 오염을 걷어 내고 지역의 핵심에 손을 댑니다.
+  - 두 번째 핵심이 다시 빛나고 세 번째 지역으로 향하는 봉인이 풀립니다.

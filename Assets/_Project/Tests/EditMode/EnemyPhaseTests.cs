@@ -76,6 +76,34 @@ namespace ProjectP.Tests.EditMode // 적 단계 검증 영역
             yield break; // 재도전 효과 검증 종료
         } // 재도전 검사 끝
 
+        [UnityTest] // 카탈로그의 다섯 챕터 구조를 실제 에셋으로 검증
+        public IEnumerator ChapterCatalog_HasFiveStagesAndOneBossInEachChapter() // 등록된 스테이지 수와 보스 방 확인
+        { // 전체 카탈로그 검증 시작
+            var database = AssetDatabase.LoadAssetAtPath<GameDatabase>("Assets/_Project/Data/GameDatabase.asset"); // 실제 Boot 카탈로그
+            Assert.AreEqual(25, database.Stages.Count); // 전체 25개 스테이지 수
+            var unlocks = new HashSet<string>(); // 각 챕터의 독립 캐릭터 해금 식별자
+            for (var chapter = 1; chapter <= 5; chapter++) // 다섯 챕터의 스테이지 확인
+            { // 개별 챕터 검사 시작
+                var current = System.Linq.Enumerable.Where(database.Stages, stage => stage.ChapterNumber == chapter); // 이 챕터의 등록 목록
+                Assert.AreEqual(5, System.Linq.Enumerable.Count(current)); // 챕터별 다섯 스테이지 확인
+                var boss = System.Linq.Enumerable.Single(current, stage => stage.BossRoom != null); // 챕터의 유일한 보스 스테이지
+                Assert.AreEqual(5, boss.StageIndexInChapter); // 다섯 번째에 배치된 챕터 보스
+                Assert.IsNotNull(boss.ArrivalStory); // 첫 입구의 지역 진입 장면
+                Assert.IsNotNull(boss.CoreStory); // 보스 전투 뒤 핵심 회복 장면
+                Assert.IsFalse(boss.ChapterUnlock.StartsUnlocked); // 처음에는 잠긴 해금 후보
+                Assert.IsTrue(unlocks.Add(boss.ChapterUnlock.Id)); // 챕터마다 중복 없는 신규 캐릭터
+                for (var seed = 0; seed < 8; seed++) // 여러 시드에서 생성과 연결 조건 검증
+                { // 실제 보스 방과 직전 사건 방 검사 시작
+                    var map = ProjectP.Gameplay.Room.StageMapGenerator.Generate(seed, boss.MinRoomCount, boss.MaxRoomCount, boss.RoomPool, boss.RespawnChance, boss.BossRoom, false, boss.BossApproachEvent); // 현재 챕터의 실제 방 풀 적용
+                    var goal = map.rooms[map.goalRoomId]; // 보스를 배치한 목표 끝방
+                    Assert.AreEqual(RoomType.Boss, goal.roomType); // 보스 위치와 방 타입 확인
+                    Assert.AreEqual(EnemyRank.Boss, database.GetEnemy(goal.enemyIds[0]).Rank); // 연결된 실제 챕터 보스 원본
+                    Assert.AreEqual(RoomType.Event, map.rooms[goal.connectedRoomIds[0]].roomType); // 사건 해결을 먼저 해야 하는 직접 경로
+                } // 실제 보스 방과 직전 사건 방 검사 끝
+            } // 개별 챕터 검사 끝
+            yield break; // 카탈로그 검증 종료
+        } // 전체 카탈로그 검증 끝
+
         [UnityTest] // 보스 원본의 실제 두 페이즈 전투 검증
         public IEnumerator BossPhase_UsesStrictThresholdAndExecutesTheAnnouncedPatterns() // 페이즈 경계와 특수 행동 확인
         { // 보스 전투 규칙 검사 시작
