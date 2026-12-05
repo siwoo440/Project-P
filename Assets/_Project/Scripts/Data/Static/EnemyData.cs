@@ -1,3 +1,4 @@
+using System; // 보스 패턴이 없는 적의 빈 목록
 using System.Collections.Generic; // 적 행동 순서 목록
 using UnityEngine; // 적 정의 에셋과 초상
 
@@ -30,6 +31,7 @@ namespace ProjectP.Data // 적 데이터 영역
         [SerializeField] private CharacterStats baseStats; // 공용 형식의 5종 기본 능력치
         [SerializeField, Min(1)] private int baseActionCount = 2; // 행동 간격 기본값
         [SerializeField] private List<EnemySkillData> actionPattern = new List<EnemySkillData>(); // 반복하는 행동의 고정 순서
+        [SerializeField] private BossData boss; // 보스의 페이즈와 보드 변환 규칙 원본
         [SerializeField] private Sprite portrait; // 적의 임시 초상
 
         public string Id => id; // 적 ID 읽기
@@ -39,7 +41,10 @@ namespace ProjectP.Data // 적 데이터 영역
         public EnemyRole Role => role; // 역할 읽기
         public CharacterStats BaseStats => baseStats; // 5종 기본 능력치 사본
         public int BaseActionCount => baseActionCount; // 행동 간격 읽기
-        public IReadOnlyList<EnemySkillData> ActionPattern => actionPattern; // 행동 순서 읽기 전용 목록
+        public BossData Boss => boss; // 등록된 보스 기믹
+        public IReadOnlyList<EnemySkillData> ActionPattern => boss != null ? boss.FirstPhase : actionPattern; // 일반 적 또는 보스의 첫 행동 순서
+        public IReadOnlyList<EnemySkillData> SecondPhasePattern => boss != null ? boss.SecondPhase : Array.Empty<EnemySkillData>(); // 보스의 두 번째 행동 순서
+        public IReadOnlyList<EnemySkillData> PatternForPhase(int phase) => phase == 2 ? SecondPhasePattern : ActionPattern; // 전투와 예고 화면의 공통 행동 조회
         public Sprite Portrait => portrait; // 적 초상 읽기
     } // 적 정의 끝
 } // 데이터 영역 끝

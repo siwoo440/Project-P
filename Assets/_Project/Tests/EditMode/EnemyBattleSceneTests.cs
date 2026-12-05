@@ -22,7 +22,7 @@ namespace ProjectP.Tests.EditMode // 적 에셋과 개발 씬 검증
         public IEnumerator EnemyCatalog_RegistersThreeDistinctPatternsAndBoardParameters() // 레퍼런스와 기획서 수치 검사
         { // 적 에셋 검증 시작
             var database = AssetDatabase.LoadAssetAtPath<GameDatabase>("Assets/_Project/Data/GameDatabase.asset"); // Boot 데이터베이스 읽기
-            var enemies = database.Enemies.ToArray(); // 등록된 적 3종
+            var enemies = database.Enemies.Where(enemy => enemy.Rank == EnemyRank.Normal).ToArray(); // 등록된 일반 적 3종
             Assert.AreEqual(3, enemies.Length); // 프로토타입 적 수 확인
             CollectionAssert.AreEqual(new[] { 500, 400, 450 }, enemies.Select(enemy => enemy.BaseStats.MaxHp)); // 기획서의 기본 체력
             CollectionAssert.AreEqual(new[] { 2, 3, 2 }, enemies.Select(enemy => enemy.BaseActionCount)); // 기획서의 기본 행동 카운트

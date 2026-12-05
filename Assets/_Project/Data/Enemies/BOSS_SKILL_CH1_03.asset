@@ -1,0 +1,27 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: cc40ee6674dee688dbcdd4acadf948f6, type: 3}
+  m_Name: BOSS_SKILL_CH1_03
+  m_EditorClassIdentifier: ProjectP.Runtime::ProjectP.Data.EnemySkillData
+  id: BOSS_SKILL_CH1_03
+  previewName: 수호자의 강타
+  icon: {fileID: 21300000, guid: d71ec40ef59de664ca4afc424130ffc6, type: 3}
+  kind: 0
+  target: 0
+  damageType: 1
+  powerMultiplier: 1.35
+  statusKind: 0
+  statusAmount: 0
+  durationTurns: 0
+  boardEffect: 0
+  boardTarget: 0
+  boardCellCount: 0

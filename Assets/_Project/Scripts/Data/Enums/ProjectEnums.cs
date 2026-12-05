@@ -38,7 +38,7 @@ namespace ProjectP.Data
         Reward,
         Recovery,   // 회복 결과 확인
         Story,      // 스토리 장면 진행
-        Boss,       // 확장 예정
+        Boss,       // 보스 전투 상태
         Defeat,     // 현재 전투 패배·재도전
         Cleared     // 스테이지 완료
     }

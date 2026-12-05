@@ -1,5 +1,6 @@
 using System; // 데이터 등록 오류 처리
 using System.Collections.Generic;
+using System.Linq; // 페이즈 행동 목록의 일괄 검사
 using UnityEngine;
 
 namespace ProjectP.Data
@@ -80,7 +81,8 @@ namespace ProjectP.Data
                     throw new InvalidOperationException($"{enemy.Id}의 체력, 기본 행동 카운트 또는 행동 패턴을 확인하세요."); // 대상 적 ID 안내
                 } // 불완전한 적 정의 처리 끝
 
-                foreach (var action in enemy.ActionPattern) // 등록된 행동 반복 목록 순회
+                if (enemy.Boss != null && (enemy.Rank != EnemyRank.Boss || enemy.SecondPhasePattern.Count == 0 || enemy.Boss.SecondPhaseHpPercent is < 1 or > 99)) throw new InvalidOperationException($"{enemy.Id}의 페이즈 행동과 전환 체력을 확인하세요."); // 보스 전용 패턴의 전환 범위 검사
+                foreach (var action in enemy.ActionPattern.Concat(enemy.SecondPhasePattern)) // 모든 페이즈에 등록한 행동 검사
                 { // 행동 참조 확인 시작
                     if (action == null || !action.IsConfigured() || skills.TryGetValue(action.Id, out var other) && other != action) // 누락·미설정·서로 다른 에셋의 ID 중복 확인
                     { // 잘못된 행동 데이터 처리

@@ -142,6 +142,23 @@ namespace ProjectP.Tests.EditMode // 랜덤 스테이지 규칙 검증
         [Test] // 스토리 방의 공통 패널 진입
         public void StoryRoom_OpensStory() => AssertRoomInteraction(RoomType.Story, GameplayStateType.Story); // 같은 씬의 스토리 상태 확인
 
+        [Test] // 보스 방에서 Gameplay의 보스 전투 상태 진입
+        public void BossRoom_OpensBossCombatAndRetriesInTheSameState() // 보스의 조우와 재도전 검증
+        { // 보스 상태 검사 시작
+            var map = ConnectedFixture(0f); // 연결이 고정된 검증 지도
+            map.rooms[1].roomType = RoomType.Boss; // 입구 옆에 둔 보스 방
+            var stage = new StageManager(new SessionData { map = map, mainCurrentHp = 120 }); // 현재 체력을 가진 도전
+            Assert.IsTrue(stage.TryMoveTo(1)); // 실제 연결을 따라 보스 방 진입
+            Assert.AreEqual(GameplayStateType.Boss, stage.State); // 별도 씬 없이 보스 전투 진행
+            Assert.IsTrue(stage.TryBeginBoardAttempt(out var first)); // 보스 전투의 보드 시드 준비
+            Assert.IsTrue(stage.TryFinishBattle(BattleOutcome.Defeat, 0)); // 현재 보스 조우에서 패배
+            Assert.IsTrue(stage.TryRetryBattle()); // 같은 방의 전투를 다시 시작
+            Assert.AreEqual(GameplayStateType.Boss, stage.State); // 재도전에서 보스 전투 종류 유지
+            Assert.IsTrue(stage.TryBeginBoardAttempt(out var retry)); // 재도전의 새 보드 시드 준비
+            Assert.AreNotEqual(first, retry); // 같은 조우에 새 보드 사용
+            Assert.AreEqual(1, stage.CurrentBattle.number); // 같은 보스 조우로 재도전
+        } // 보스 상태 검사 끝
+
         private static void AssertRoomInteraction(RoomType roomType, GameplayStateType state) // 탐험에서 방 상호작용 전환 검사
         { // 방 유형 검사 시작
             var map = ConnectedFixture(0f); // 연결이 확정된 스테이지 지도

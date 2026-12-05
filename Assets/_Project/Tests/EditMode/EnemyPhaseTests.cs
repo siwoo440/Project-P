@@ -76,6 +76,51 @@ namespace ProjectP.Tests.EditMode // 적 단계 검증 영역
             yield break; // 재도전 효과 검증 종료
         } // 재도전 검사 끝
 
+        [UnityTest] // 보스 원본의 실제 두 페이즈 전투 검증
+        public IEnumerator BossPhase_UsesStrictThresholdAndExecutesTheAnnouncedPatterns() // 페이즈 경계와 특수 행동 확인
+        { // 보스 전투 규칙 검사 시작
+            var database = AssetDatabase.LoadAssetAtPath<GameDatabase>("Assets/_Project/Data/GameDatabase.asset"); // Boot에서 사용하는 에셋
+            var boss = database.GetEnemy("BOSS_CH1_01"); // 첫 챕터 보스 원본
+            Assert.AreEqual((3000, 150, 130, 80, 80, 2), (boss.BaseStats.MaxHp, boss.BaseStats.PhysicalAttack, boss.BaseStats.MagicAttack, boss.BaseStats.Defense, boss.BaseStats.Resistance, boss.BaseActionCount)); // 기획서 프로토타입 값
+            var companion = new BattleEnemySeed(100, 99, 1); // 검증에서 행동하지 않는 배치 대상
+            var enemies = new[] { new BattleEnemySeed(boss), companion, companion, companion, companion }; // 보스를 포함한 최대 다섯 적
+            var battle = new BattleEncounter(5000, enemies, 2, new Random(5)); // 전투 행동이 모두 드러날 높은 체력
+            Assert.AreEqual(5, battle.EnemyCount); // 보스와 나머지 적의 공통 배치 상한
+            var actions = new List<EnemySkillData>(); // 보스가 실제 실행한 보드 방해 목록
+            var state = battle.EnemyAction(0); // 보스의 현재 행동과 페이즈
+            for (var turn = 0; turn < 4; turn++) PassBossTurn(battle, actions); // 1페이즈의 일격과 보드 잠금 진행
+            Assert.AreEqual((2, 1), (actions[0].BoardCellCount, actions[0].DurationTurns)); // 기본 잠금 강도
+            battle.ApplyEnemyStatus(0, BattleStatusKind.DamageOverTime, 1500m, 1); // 다음 턴에 정확히 체력 절반만큼 피해
+            PassBossTurn(battle, actions); // 지속 피해 발동과 행동 카운트 한 칸 감소
+            Assert.AreEqual(1, state.Phase); // 경계 체력일 때 첫 페이즈 유지
+            battle.ApplyEnemyStatus(0, BattleStatusKind.DamageOverTime, 1m, 1); // 경계를 처음 넘는 한 점의 지속 피해
+            Assert.IsTrue(battle.StartPlayerTurn()); // 다음 플레이어 턴의 실제 지속 피해 발동
+            Assert.AreEqual((2, 0, 1), (state.Phase, state.PatternIndex, state.RemainingTurns)); // 카운트 유지와 강화 패턴 첫 행동
+            Assert.IsTrue(battle.Turns.BeginPlayerAction()); // 강화 방해를 실행할 플레이어 행동
+            Assert.IsTrue(battle.FinishPlayerAction()); // 카운트가 0인 적 차례로 이동
+            Assert.IsTrue(battle.ExecuteEnemyPhase(actions.Add)); // 두 번째 페이즈의 보드 방해 실행
+            Assert.AreEqual((4, 2), (actions[1].BoardCellCount, actions[1].DurationTurns)); // 실제 강화 잠금 수와 지속 턴
+            PassBossTurn(battle, actions); // 보스의 강공격 대기
+            PassBossTurn(battle, actions); // 보스의 강공격 실행
+            PassBossTurn(battle, actions); // 다음 특수 공격 대기
+            var before = battle.PlayerHp; // 특수 공격 전 메인 체력
+            var special = boss.PatternForPhase(state.Phase)[state.PatternIndex]; // 현재 예고된 마지막 행동
+            Assert.AreEqual("BOSS_SKILL_CH1_05", special.Id); // 보스 특수 공격 예고
+            PassBossTurn(battle, actions); // 같은 배율과 피해 유형의 실제 실행
+            var damage = EnemyDamagePreview.Calculate(boss.BaseStats, new CharacterStats(5000, 0, 0, 0, 0), special.DamageType, special.PowerMultiplier); // 예상 마법 피해 산출
+            Assert.AreEqual(Math.Floor(before - damage), battle.PlayerHp); // 예고와 실제 특수 공격 수치 일치
+            Assert.AreEqual(BattleOutcome.InProgress, battle.Outcome); // 페이즈와 패턴 진행으로 인한 종료 없음
+            yield break; // 원본 보스 전투 검증 종료
+        } // 보스 전투 규칙 검사 끝
+
+        private static void PassBossTurn(BattleEncounter battle, List<EnemySkillData> actions) // 보드 없이 턴 넘기기의 실제 단계 진행
+        { // 검증용 전투 한 턴 시작
+            Assert.IsTrue(battle.StartPlayerTurn()); // 실제 전투의 플레이어 턴 열기
+            Assert.IsTrue(battle.Turns.BeginPlayerAction()); // 턴 넘기기로 행동 시작
+            Assert.IsTrue(battle.FinishPlayerAction()); // 플레이어 처리 후 행동 카운트 차감
+            Assert.IsTrue(battle.ExecuteEnemyPhase(actions.Add)); // 준비된 보스 행동과 보드 효과 실행
+        } // 검증용 전투 한 턴 끝
+
         [Test] // 잠금 효과와 보드 이동 시점 검증
         public void BoardLock_PreventsSelectionAndMovesWithTheGemUntilTurnEnd() // 잠금 유지·낙하·만료 검사
         { // 보석 잠금 검사 시작

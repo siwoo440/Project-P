@@ -66,7 +66,7 @@ namespace ProjectP.Gameplay.Stage // Gameplay 공통 화면 영역
                     ? new BattleParty(database, session.party).MainStats.MaxHp : session.party?.main?.maxHp ?? 0; // 탐험과 상점에서 전투와 같은 최대 체력 사용
                 var restored = Stage.RestoreCheckpointState(); // 저장한 일반 전투 보상 방을 이동 화면으로 복원
                 Stage.StateChanged += OnStageChanged; // 상태 전환과 실제 전투 진입 연결
-                ApplyStageState(Stage.State, restored || Stage.State == GameplayStateType.Battle); // 복원 상태 또는 이어한 전투의 새 보드 시도 저장
+                ApplyStageState(Stage.State, restored || StageManager.IsCombatState(Stage.State)); // 복원한 일반·보스 전투의 새 보드 시도 저장
             } // 스테이지 시작 준비 끝
             else Render(GameplayStateType.Exploration); // 직접 진입에서 세션 안내 표시
 
@@ -123,12 +123,12 @@ namespace ProjectP.Gameplay.Stage // Gameplay 공통 화면 영역
 
         private void ApplyStageState(GameplayStateType state, bool checkpoint) // 방 상태에 맞춰 전투를 시작하거나 정리
         { // 스테이지 상태 전환 시작
-            if (state == GameplayStateType.Battle) // 탐험 진입 또는 같은 방 재도전
+            if (StageManager.IsCombatState(state)) // 일반 전투와 보스 전투의 공통 진입
             { // 현재 방 전투 시작
                 StartRoomBattle(); // 실제 편성과 적 배치로 새 보드 생성
             } // 현재 방 전투 시작 끝
-            if (checkpoint && state is GameplayStateType.Exploration or GameplayStateType.Battle or GameplayStateType.Reward or GameplayStateType.Shop or GameplayStateType.Event or GameplayStateType.Recovery or GameplayStateType.Story) SaveCheckpoint(); // 이동과 방 패널 진입의 자동 저장
-            if (state != GameplayStateType.Battle && battleManager.Party != null) // 승패 이후 현재 전투에서 나가는 경우
+            if (checkpoint && state is GameplayStateType.Exploration or GameplayStateType.Battle or GameplayStateType.Boss or GameplayStateType.Reward or GameplayStateType.Shop or GameplayStateType.Event or GameplayStateType.Recovery or GameplayStateType.Story) SaveCheckpoint(); // 이동과 방 패널 진입의 자동 저장
+            if (!StageManager.IsCombatState(state) && battleManager.Party != null) // 승패 이후 현재 전투에서 나가는 경우
             { // 이전 전투 정리 시작
                 activeEnemies = null; // 화면에서 이전 적 배치 해제
                 battleManager.StopBattle(); // 보드 입력 잠금과 공통 HUD 갱신
@@ -384,7 +384,7 @@ namespace ProjectP.Gameplay.Stage // Gameplay 공통 화면 영역
 
         private static int PanelIndex(GameplayStateType state) => state switch // 공통 Gameplay 상태의 표시 패널
         { // 단계별 패널 색인 시작
-            GameplayStateType.Battle => 1, // 전투 패널
+            GameplayStateType.Battle or GameplayStateType.Boss => 1, // 일반·보스 전투 공통 패널
             GameplayStateType.Reward => 2, // 보상 확인 패널
             GameplayStateType.Defeat => 3, // 패배 재도전 패널
             GameplayStateType.Cleared => 4, // 스테이지 완료 패널

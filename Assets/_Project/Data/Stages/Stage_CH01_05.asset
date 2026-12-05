@@ -1,0 +1,51 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f2e50464e06ae1c4c020f1d57ff64ea1, type: 3}
+  m_Name: Stage_CH01_05
+  m_EditorClassIdentifier: ProjectP.Runtime::ProjectP.Data.StageData
+  stageId: STAGE_CH01_05
+  chapterId: CHAPTER_01
+  stageIndexInChapter: 5
+  minRoomCount: 5
+  maxRoomCount: 7
+  roomPool:
+  - roomId: CORE_BATTLE
+    roomType: 0
+    weight: 35
+    enemyGroupId: PROTO_ENEMY_GROUP_02
+    enemyIds:
+    - EN002
+    - EN003
+    rewardId: PROTO_REWARD_BATTLE
+  - roomId: CORE_SHOP
+    roomType: 3
+    weight: 30
+    shopId: PROTO_SHOP_01
+  - roomId: CORE_RECOVERY
+    roomType: 4
+    weight: 20
+    recoveryPercent: 30
+  - roomId: CORE_STORY
+    roomType: 7
+    weight: 15
+    storyId: PROTO_STORY_01
+  - roomId: CORE_BOSS
+    roomType: 2
+    weight: 0
+    enemyGroupId: BOSS_GROUP_CH01
+    enemyIds:
+    - BOSS_CH1_01
+  bossRoomId: CORE_BOSS
+  rewardTableId: PROTO_STAGE_REWARD
+  recommendedLevel: 5
+  respawnChance: 0.25
+  completeOnGoalBattle: 0

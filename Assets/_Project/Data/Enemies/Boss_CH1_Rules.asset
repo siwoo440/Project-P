@@ -1,0 +1,23 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 85a05158928840cca5fa050f51ca7f21, type: 3}
+  m_Name: Boss_CH1_Rules
+  m_EditorClassIdentifier: ProjectP.Runtime::ProjectP.Data.BossData
+  secondPhaseHpPercent: 50
+  firstPhase:
+  - {fileID: 11400000, guid: d7a855893a224ecc96642e2802b9eb47, type: 2}
+  - {fileID: 11400000, guid: 8ed2e10359b24724aa6207c3876807d0, type: 2}
+  - {fileID: 11400000, guid: 38a6755afd49476abd13d64310a95e8e, type: 2}
+  secondPhase:
+  - {fileID: 11400000, guid: 0a7a935fac4c47bebb236f72210ad618, type: 2}
+  - {fileID: 11400000, guid: 38a6755afd49476abd13d64310a95e8e, type: 2}
+  - {fileID: 11400000, guid: 7e1322ba91bd4e8eab1a7bfacbd3ba79, type: 2}

@@ -26,10 +26,10 @@ namespace ProjectP.Gameplay.Battle // 적 전투 HUD 영역
         public void Show(EnemyData enemy, decimal currentHp, EnemyActionState state, CharacterStats targetStats) // 현재 적 상태를 화면에 반영
         { // 적 카드 표시 시작
             var stats = enemy.BaseStats; // 적의 5종 기본 스탯
-            var action = enemy.ActionPattern[state.PatternIndex]; // 현재 예고할 행동
+            var action = enemy.PatternForPhase(state.Phase)[state.PatternIndex]; // 실제로 실행할 페이즈와 패턴의 행동
             portrait.sprite = enemy.Portrait; // 정의된 적 초상 적용
             portrait.enabled = portrait.sprite != null; // 없는 초상의 빈 영역 숨김
-            nameLabel.text = $"{enemy.PreviewName} · {enemy.Id}"; // 임시 이름과 적 ID 표시
+            nameLabel.text = enemy.Rank == EnemyRank.Boss ? $"{enemy.PreviewName} · 페이즈 {state.Phase}" : $"{enemy.PreviewName} · {enemy.Id}"; // 보스 페이즈 또는 일반 적 식별 표시
             var visibleHp = currentHp > 0m ? Math.Max(1m, Math.Floor(currentHp)) : 0m; // 생존한 적은 화면에 최소 체력 1 표시
             hpLabel.text = $"HP {visibleHp} / {stats.MaxHp}"; // 화면의 현재 체력과 최대 체력
             hpFill.anchorMax = new Vector2(Mathf.Clamp01((float)currentHp / stats.MaxHp), 1f); // 최대 체력 대비 현재 체력 비율

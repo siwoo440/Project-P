@@ -27,7 +27,7 @@ namespace ProjectP.Gameplay.Stage // Gameplay 상태 관리 영역
             Session.storyFlags ??= new List<string>(); // 이전 세션의 스토리 플래그 초기화
             if (State == GameplayStateType.Shop && Rooms.Current?.VisibleType == RoomType.Shop) ShopRules.Open(Session, Rooms.Current); // 저장된 상점 진열 재사용
             if (Rooms.Current?.IsBattle == true && CurrentBattle == null // 예전 세션의 조우 기록 누락 여부
-                && (State == GameplayStateType.Battle || State == GameplayStateType.Defeat || State == GameplayStateType.Reward)) // 실제 조우가 진행 또는 완료된 단계
+                && (IsCombatState(State) || State == GameplayStateType.Defeat || State == GameplayStateType.Reward)) // 실제 조우가 진행 또는 완료된 단계
             { // 이전 기록 보완 시작
                 RecordBattle(Rooms.Current).cleared = State == GameplayStateType.Reward; // 초기 전투와 완료 상태를 함께 복구
             } // 이전 기록 보완 끝
@@ -41,6 +41,8 @@ namespace ProjectP.Gameplay.Stage // Gameplay 상태 관리 영역
         public RoomShopProgress CurrentShop => Session.shopStates.Find(record => record?.roomId == Session.currentRoomIndex); // 현재 방의 저장된 진열 조회
         public EventData CurrentEvent => eventLookup?.Invoke(Rooms.Current?.eventId); // 현재 방의 사건과 선택지 조회
         public StoryData CurrentStory => storyLookup?.Invoke(Rooms.Current?.storyId); // 현재 방의 스토리 장면 조회
+        internal static bool IsCombatState(GameplayStateType state) => state is GameplayStateType.Battle or GameplayStateType.Boss; // 같은 조우 흐름을 사용하는 전투와 보스 상태
+        private GameplayStateType CurrentCombatState => Rooms.Current?.roomType == RoomType.Boss ? GameplayStateType.Boss : GameplayStateType.Battle; // 실제 방 종류의 전투 상태
         public event Action<GameplayStateType> StateChanged; // 공통 HUD에 새 상태 알림
 
         public bool RestoreCheckpointState() // 다음 게임 진입에 맞춰 마지막 저장 상태 정규화
@@ -52,7 +54,7 @@ namespace ProjectP.Gameplay.Stage // Gameplay 상태 관리 영역
             } // 클리어한 빈 방의 이동 상태 복원 끝
             if (State != GameplayStateType.Defeat || CurrentBattle == null || CurrentBattle.cleared) return false; // 진행 중 전투나 일반 방의 기존 상태 사용
             Session.mainCurrentHp = CurrentBattle.entryPlayerHp; // 패배 시도 대신 진입 직전 체력 복원
-            Session.gameplayState = GameplayStateType.Battle; // 기록한 같은 조우를 새 보드로 재개
+            Session.gameplayState = CurrentCombatState; // 기록한 같은 전투 종류를 새 보드로 재개
             return true; // 전투 재개 상태 준비 완료
         } // 저장 상태 복원 끝
 
@@ -62,7 +64,7 @@ namespace ProjectP.Gameplay.Stage // Gameplay 상태 관리 영역
             var room = Rooms.Current; // 현재 위치의 방 내용
             if (room != null && (!room.IsBattle || room.isEmpty)) return false; // 실제 적이 없는 방에서 전투 시작 차단
             if (room != null) RecordBattle(room); // 최초 또는 새 재등장에 대해서만 조우 등록
-            return TryTransition(GameplayStateType.Exploration, GameplayStateType.Battle); // 유효한 방에서 전투 시작
+            return TryTransition(GameplayStateType.Exploration, CurrentCombatState); // 방 종류에 맞는 전투 시작
         } // 전투 진입 상태 확인 끝
 
         private RoomBattleProgress RecordBattle(RoomData room) // 보상 정산까지 사용할 고유 방 전투 기록 생성
@@ -82,7 +84,7 @@ namespace ProjectP.Gameplay.Stage // Gameplay 상태 관리 영역
         { // 전투용 보드 시드 준비 시작
             seed = 0; // 조우가 없는 경우 반환할 기본값
             var record = CurrentBattle; // 재도전에서도 동일한 전투 기록
-            if (State != GameplayStateType.Battle || record == null || record.cleared) return false; // 진행할 수 있는 전투인지 확인
+            if (!IsCombatState(State) || record == null || record.cleared) return false; // 진행할 수 있는 전투인지 확인
             record.boardAttempts++; // 현재 조우에서 생성한 보드 수
             seed = RunRandom.BoardSeed(Session.runSeed, record.roomId, record.number, record.boardAttempts); // 맵이나 재등장과 독립된 보드 시드
             return true; // 이번 전투 시도에 사용할 시드 선택
@@ -226,7 +228,7 @@ namespace ProjectP.Gameplay.Stage // Gameplay 상태 관리 영역
             if (State != GameplayStateType.Defeat) return false; // 패배한 방에서만 재도전 가능
             var record = CurrentBattle; // 최초 방 진입 당시의 기록
             if (record != null) Session.mainCurrentHp = record.entryPlayerHp; // 이미 확정한 진입 체력 복구
-            return TryTransition(GameplayStateType.Defeat, GameplayStateType.Battle); // 같은 방과 조우로 다시 시작
+            return TryTransition(GameplayStateType.Defeat, CurrentCombatState); // 같은 방의 전투 종류로 다시 시작
         } // 전투 재도전 끝
 
         public bool TryContinueExploration() => TryTransition(GameplayStateType.Reward, GameplayStateType.Exploration); // 보상 확인 후 방 이동 재개
@@ -261,8 +263,9 @@ namespace ProjectP.Gameplay.Stage // Gameplay 상태 관리 영역
 
         public bool TryFinishBattle(BattleOutcome outcome, int remainingHp) // 현재 전투의 최종 결과를 세션 상태에 반영
         { // 전투 결과 처리 시작
-            if (State != GameplayStateType.Battle) return false; // 이미 처리했거나 전투가 아닌 결과 차단
-            if (outcome == BattleOutcome.Defeat) return TryTransition(GameplayStateType.Battle, GameplayStateType.Defeat); // 방 진입 체력을 유지한 패배 상태
+            var combat = State; // 실제 보스 또는 일반 전투 상태
+            if (!IsCombatState(combat)) return false; // 이미 처리했거나 전투가 아닌 결과 차단
+            if (outcome == BattleOutcome.Defeat) return TryTransition(combat, GameplayStateType.Defeat); // 방 진입 체력을 유지한 패배 상태
             if (outcome != BattleOutcome.Victory || remainingHp < 1) return false; // 생존한 메인의 승리만 처리
             var record = CurrentBattle; // 실제로 완료된 조우의 전투 기록
             Session.mainCurrentHp = remainingHp; // 승리한 전투의 체력을 다음 방까지 유지
@@ -274,7 +277,7 @@ namespace ProjectP.Gameplay.Stage // Gameplay 상태 관리 영역
             GrantBattleReward(record); // 현재 승리로 새로 받은 강화는 다음 전투부터 적용
             if (record != null) record.cleared = true; // 다음 단계에서 중복 없이 정산할 완료 기록
             Rooms.MarkBattleCleared(); // 클리어한 전투 방은 빈 방으로 저장
-            return TryTransition(GameplayStateType.Battle, GameplayStateType.Reward); // 보상 확인 화면으로 전환
+            return TryTransition(combat, GameplayStateType.Reward); // 보상 확인 화면으로 전환
         } // 전투 결과 처리 끝
 
         private void GrantBattleReward(RoomBattleProgress record) // 현재 전투 방이 지정한 승리 보상 준비

@@ -1,0 +1,27 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: cc40ee6674dee688dbcdd4acadf948f6, type: 3}
+  m_Name: BOSS_SKILL_CH1_04
+  m_EditorClassIdentifier: ProjectP.Runtime::ProjectP.Data.EnemySkillData
+  id: BOSS_SKILL_CH1_04
+  previewName: 확산 균열
+  icon: {fileID: 21300000, guid: 53adabf278013c948a867465d55a0476, type: 3}
+  kind: 2
+  target: 1
+  damageType: 0
+  powerMultiplier: 0
+  statusKind: 0
+  statusAmount: 0
+  durationTurns: 2
+  boardEffect: 1
+  boardTarget: 1
+  boardCellCount: 4

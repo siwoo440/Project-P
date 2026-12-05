@@ -190,7 +190,7 @@ namespace ProjectP.Gameplay.Battle // 전투 실행 데이터 영역
                 var state = enemyActions[i]; // 적마다 독립적인 카운트와 순서
                 if (!IsEnemyAlive(i) || !state.IsReady) continue; // 생존하고 행동 카운트가 0인 적 확인
                 var enemy = enemyDefinitions[i]; // 행동을 정의하는 원본 적 데이터
-                var action = enemy == null ? null : enemy.ActionPattern[state.PatternIndex]; // 현재 패턴 순번에 지정된 개별 스킬
+                var action = enemy == null ? null : enemy.PatternForPhase(state.Phase)[state.PatternIndex]; // 화면에서 예고한 현재 페이즈의 행동
                 state.TryCompleteAction(); // 이번 행동을 소비하고 다음 패턴과 카운트로 전환
                 if (action == null) continue; // 행동 에셋이 없는 규칙 테스트 값 제외
                 ExecuteEnemyAction(i, enemy, action, applyBoard); // 실제 피해·상태·보드 효과 처리
@@ -248,7 +248,11 @@ namespace ProjectP.Gameplay.Battle // 전투 실행 데이터 영역
         private void CommitVitals(bool finalizeShield = true) // 현재 효과 묶음의 양쪽 수치 확정
         { // 체력과 보호막 확정 시작
             Player.Commit(finalizeShield); // 메인 체력과 보호막 확정
-            foreach (var enemy in enemyVitals) enemy.Commit(finalizeShield); // 적별 체력과 보호막 확정
+            for (var index = 0; index < EnemyCount; index++) // 표시와 판정에 쓸 정수 체력 반영
+            { // 적별 수치 확정 시작
+                enemyVitals[index].Commit(finalizeShield); // 현재 적 체력과 보호막 확정
+                if (IsEnemyAlive(index)) UpdateTargetAfterDamage(index); // 확정 체력이 전환 경계에 닿은 경우 페이즈 적용
+            } // 적별 수치 확정 끝
         } // 체력과 보호막 확정 끝
 
         private void ApplyEnemyEffect(int index, GemEffectEvent effect, GemDelayBudget delay) // 적 한 마리에게 보석 효과 적용
@@ -269,9 +273,17 @@ namespace ProjectP.Gameplay.Battle // 전투 실행 데이터 영역
             UpdateTargetAfterDamage(index); // 다음 효과가 적용되기 전 대상 확인
         } // 적 피해 적용 끝
 
-        private void UpdateTargetAfterDamage(int index) // 쓰러진 적의 공격 대상 상태 갱신
+        private void UpdateTargetAfterDamage(int index) // 적 체력 변경에 따른 대상과 페이즈 갱신
         { // 공격 대상 갱신 시작
-            if (!enemyVitals[index].IsAlive) targets.MarkDefeated(index); // 사망한 적을 선택과 자동 재지정에서 제거
+            var vitals = enemyVitals[index]; // 피해를 받은 적의 현재 체력
+            if (!vitals.IsAlive) // 실제로 생명력이 소진된 적
+            { // 생존 대상에서 제거 시작
+                targets.MarkDefeated(index); // 사망한 적을 선택과 자동 재지정에서 제거
+                return; // 처치된 보스의 패턴 전환 생략
+            } // 생존 대상에서 제거 끝
+            var boss = enemyDefinitions[index]?.Boss; // 등록된 페이즈 전환 조건과 패턴 원본
+            if (boss != null && vitals.Hp * 100m < vitals.MaxHp * (decimal)boss.SecondPhaseHpPercent) // 최대 체력 비율 미만에서만 전환
+                enemyActions[index].EnterSecondPhase(boss.SecondPhase.Count); // 기존 카운트 유지와 새 패턴 예고
         } // 공격 대상 갱신 끝
     } // 전투 상태 끝
 } // 전투 데이터 끝
