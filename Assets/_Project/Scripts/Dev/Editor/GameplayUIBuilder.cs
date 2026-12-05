@@ -75,7 +75,22 @@ namespace ProjectP.EditorTools // 정식 Gameplay 씬 조립 영역
             var retry = AddButton(ui, defeat, "GameplayRetry", "재도전", new Vector2(0f, -73f)); // 전투 재도전
             var clearedReturn = AddButton(ui, cleared, "GameplayClearedReturn", "허브로", new Vector2(0f, -73f)); // 클리어 후 허브 복귀
             var missingReturn = AddButton(ui, missing, "GameplayMissingReturn", "허브로", new Vector2(0f, -73f)); // 스테이지 선택을 위한 허브 진입
-            var statePanels = new[] { exploration.gameObject, battle.gameObject, reward.gameObject, defeat.gameObject, cleared.gameObject }; // 공통 HUD의 상태 패널 표시 순서
+            var shop = ui.Card("GameplayShop", root.transform, new Vector2(1410f, 340f), new Vector2(0f, 218f)); // 보드 위의 상점 패널
+            var shopTitle = ui.Text("ShopTitle", shop, "상점", 38f, ui.Theme.textPrimary, FontStyles.Bold); // 상태 패널 제목
+            UIFactory.Place(shopTitle.rectTransform, new Vector2(340f, 60f), new Vector2(0f, 125f)); // 상단 가운데 상점 제목
+            var shopOffers = new Button[RoomShopProgress.SlotCount]; // 독립 구매 슬롯 네 개
+            for (var index = 0; index < shopOffers.Length; index++) // 같은 너비로 상품 버튼 배치
+            { // 상품 카드 배치 시작
+                var item = AddButton(ui, shop, $"GameplayShopOffer{index + 1}", "", new Vector2(-480f + index * 320f, 24f), 298f); // 이름과 효과와 가격을 표시할 카드
+                ((RectTransform)item.transform).sizeDelta = new Vector2(298f, 120f); // 상품 설명 세 줄의 클릭 범위
+                item.GetComponentInChildren<TMP_Text>().fontSize = 21f; // 긴 아이템 설명의 가독성
+                shopOffers[index] = item; // 실제 판매 상태를 연결할 슬롯
+            } // 상품 카드 배치 끝
+            var shopStatus = ui.Text("GameplayShopStatus", shop, "", 22f, ui.Theme.textSecondary); // 갱신 및 거래 상태 설명
+            UIFactory.Place(shopStatus.rectTransform, new Vector2(670f, 44f), new Vector2(0f, -68f)); // 상품 아래의 안내 글자
+            var shopRefresh = AddButton(ui, shop, "GameplayShopRefresh", "갱신 · 50", new Vector2(-157f, -123f), 270f); // 진열 갱신 비용과 버튼
+            var shopLeave = AddButton(ui, shop, "GameplayShopLeave", "나가기", new Vector2(157f, -123f), 270f); // 탐험 복귀 버튼
+            var statePanels = new[] { exploration.gameObject, battle.gameObject, reward.gameObject, defeat.gameObject, cleared.gameObject, shop.gameObject }; // 공통 HUD의 상태 패널 표시 순서
             foreach (var panel in statePanels) panel.SetActive(false); // 세션 처리 전 겹쳐 보이는 패널 방지
 
             UIFactory.Wire(board, ("cancelOverlay", PuzzleTestBuilder.BuildCancelOverlay(ui, root.transform))); // 공통 보드 외부 취소 표시
@@ -86,6 +101,8 @@ namespace ProjectP.EditorTools // 정식 Gameplay 씬 조립 영역
                 ("runCurrency", runCurrency), ("rewardInfo", rewardInfo), ("clearInfo", clearInfo), // 재화와 실제 전투·클리어 지급 내역 연결
                 ("continueReward", rewardContinue), ("retry", retry), ("clearedReturn", clearedReturn), ("missingReturn", missingReturn), // 상태 패널 조작 연결
                 ("settingsButton", options), ("settings", optionsPanel)); // 기존 설정 패널 연결
+            UIFactory.Wire(controller, ("shopRefresh", shopRefresh), ("shopLeave", shopLeave), ("shopStatus", shopStatus)); // 상점 조작과 안내 연결
+            UIFactory.WireArray(controller, "shopOffers", shopOffers); // 네 정식 슬롯 직렬화
             UIFactory.WireArray(controller, "skills", skills); // 실제 공통 스킬 사용 연결
             UIFactory.WireArray(controller, "enemies", enemyCards); // 적 행동과 대상 선택 표시 연결
             UIFactory.WireArray(controller, "roomButtons", rooms); // 이동 방향 버튼을 현재 방 연결과 연동

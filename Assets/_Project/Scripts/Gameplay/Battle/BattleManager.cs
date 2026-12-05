@@ -2,6 +2,7 @@ using System; // 수명 관리와 전투 화면 갱신 알림
 using System.Collections.Generic; // 전투에 참가하는 적과 보석 경로
 using ProjectP.Data; // 확정 편성과 적 데이터
 using ProjectP.Gameplay.Puzzle; // 보드에서 발생한 전투 입력
+using ProjectP.Gameplay.Stage; // 임시 강화의 실제 상품 효과
 
 namespace ProjectP.Gameplay.Battle // 퍼즐과 전투 상태를 연결하는 영역
 { // 전투 운영 영역 시작
@@ -14,6 +15,7 @@ namespace ProjectP.Gameplay.Battle // 퍼즐과 전투 상태를 연결하는 �
         private BattleEnemySeed[] pendingEnemies; // 보드 준비 후 생성할 적 배치
         private decimal? entryHp; // 전투 진입 당시 메인 체력
         private int pendingSeed; // 새 전투에서 생성할 보드 시드
+        private IReadOnlyList<TempBuff> openingBuffs; // 이번 시도의 도전 내 임시 효과
 
         public BattleManager(PuzzleManager puzzle, GameDatabase database, bool autoEnemyPhase = false) // 퍼즐 이벤트를 공통 전투에 연결
         { // 전투 입력 구독 시작
@@ -33,7 +35,7 @@ namespace ProjectP.Gameplay.Battle // 퍼즐과 전투 상태를 연결하는 �
         public BattleParty Party { get; private set; } // 현재 스킬 쿨타임과 패시브
         public event Action Changed; // 전투의 입력·턴 상태가 바뀌었음을 화면에 알림
 
-        public void StartBattle(PartySnapshot formation, IReadOnlyList<EnemyData> enemies, decimal? initialHp = null, int? seed = null) // 새 전투에서 편성과 보드 초기화
+        public void StartBattle(PartySnapshot formation, IReadOnlyList<EnemyData> enemies, decimal? initialHp = null, int? seed = null, IReadOnlyList<TempBuff> buffs = null) // 새 전투의 편성·보드·임시 효과
         { // 새 전투 준비 시작
             if (puzzle.IsResolving) throw new InvalidOperationException("보드 정리가 끝난 뒤 전투를 시작할 수 있습니다."); // 진행 중인 낙하 보호
             if (enemies == null || enemies.Count < 1 || enemies.Count > BattleEncounter.MaxEnemyCount) throw new ArgumentOutOfRangeException(nameof(enemies)); // 지원하는 1~5명 전투 범위
@@ -46,12 +48,14 @@ namespace ProjectP.Gameplay.Battle // 퍼즐과 전투 상태를 연결하는 �
             entryHp = initialHp; // 방 진입 체력 보존
             pendingEnemies = seeds; // 새 보드 생성 후 사용할 적 배치
             pendingSeed = nextSeed; // 보드 초기화 전에 선택한 난수
+            openingBuffs = buffs; // 입장 체크포인트의 임시 강화 보존
             puzzle.Regenerate(nextSeed); // 준비된 퍼즐은 즉시 새 보드 생성
         } // 새 전투 준비 끝
 
         public void StopBattle() // 개발 예고 보기 또는 다른 화면으로 전환
         { // 전투 정리 시작
             pendingEnemies = null; // 대기 중이던 보드 시작 무효화
+            openingBuffs = null; // 닫힌 전투의 효과 참조 해제
             Encounter = null; // 현재 전투 입력 해제
             Party = null; // 스킬 사용 상태 해제
             puzzle.LockTurnInput(); // 외부로 전환한 동안 보드 입력 잠금
@@ -118,6 +122,7 @@ namespace ProjectP.Gameplay.Battle // 퍼즐과 전투 상태를 연결하는 �
             puzzle.Stats = new CombatStats(stats.PhysicalAttack, stats.MagicAttack, stats.MaxHp); // 실제 연결의 보석 계산 능력치
             Encounter = new BattleEncounter(stats, pendingEnemies, puzzle.MaxGemDelay, new Random(puzzle.Seed), Party.RecoveryMultiplier, entryHp); // 진입 체력과 보드 시드의 전투 상태
             pendingEnemies = null; // 동일 전투의 중복 초기화 방지
+            ApplyShopBuffs(); // 첫 턴 시작 보호막과 행동력을 제외한 시도 효과 적용
             StartPlayerTurn(); // 첫 플레이어 턴 시작
         } // 실제 전투 생성 끝
 
@@ -130,9 +135,30 @@ namespace ProjectP.Gameplay.Battle // 퍼즐과 전투 상태를 연결하는 �
         private void OpenPuzzleInput(TurnStartStep step) // 공통 순서의 파티와 퍼즐 처리
         { // 시작 단계 처리 시작
             Party.OnPlayerTurnStart(step); // 모든 대표 스킬 쿨타임 차감
-            if (step == TurnStartStep.ApplyPassives && Encounter.Turns.Number == 1) Party.ApplyOpeningPassives(Encounter, puzzle); // 첫 턴의 편성 시작 효과
+            if (step == TurnStartStep.ApplyPassives && Encounter.Turns.Number == 1) // 첫 턴의 시작 효과만 적용
+            { // 시작 효과 적용 시작
+                Party.ApplyOpeningPassives(Encounter, puzzle); // 편성의 고유 시작 효과
+                ApplyShopBuffs(firstTurn: true); // 패시브 단계에서 더해지는 구매 효과
+            } // 시작 효과 적용 끝
             if (step == TurnStartStep.PrepareFever) puzzle.StartTurn(); // 피버·행동력 갱신과 입력 허용
         } // 시작 단계 처리 끝
+
+        private void ApplyShopBuffs(bool firstTurn = false) // 이번 전투의 유효한 임시 강화 적용
+        { // 상품 효과 적용 시작
+            if (openingBuffs == null) return; // 임시 효과 없는 전투 제외
+            var skill = 0; // 같은 종류의 스킬 보너스 합산
+            foreach (var buff in openingBuffs) // 이번 도전에 기록된 효과 조회
+            { // 개별 상품 효과 시작
+                if (buff == null || buff.remainingBattles == 0) continue; // 비었거나 만료한 기록 제외
+                var product = ShopRules.GetProduct(buff.buffId); // 저장된 구매 효과에 해당하는 상품
+                if (product.Id == null) continue; // 다른 시스템이 정의한 효과 건너뜀
+                if (!firstTurn && product.Effect == ShopEffect.Special) puzzle.PlaceOpeningSpecial((GemType)buff.value); // 첫 보드에 해당 보석 추가
+                if (!firstTurn && product.Effect == ShopEffect.Skill) skill += buff.value; // 메인 스킬 강화량 모음
+                if (firstTurn && product.Effect == ShopEffect.Action) puzzle.ReserveActionPoints(buff.value); // 첫 턴 행동력 추가
+                if (firstTurn && product.Effect == ShopEffect.Shield) Encounter.Player.AddShield(Party.MainStats.MaxHp * buff.value / 100m); // 첫 턴 시작 보호막 추가
+            } // 개별 상품 효과 끝
+            if (skill > 0) Party.BoostMainSkill(skill); // 메인 대표 스킬에 합산 비율 적용
+        } // 상품 효과 적용 끝
 
         private void OnConnectionConfirmed(IReadOnlyList<BoardPosition> path) => BeginPlayerAction(); // 확정 경로로 플레이어 행동 시작
 

@@ -83,6 +83,48 @@ namespace ProjectP.Tests.EditMode // 랜덤 스테이지 규칙 검증
             Assert.AreEqual(1, session.map.rooms[1].respawnRollCount); // 재도전 시 기존 등장 그대로 유지
         } // 재등장 검사 끝
 
+        [Test] // 재화와 무관한 상점 방문 및 첫 진열 검증
+        public void Shop_OpensWithNoCurrencyAndCreatesFourDistinctOffers() // 일반 이동에서 네 상품이 있는 상점 진입
+        { // 상점 진입 검증 시작
+            var map = ConnectedFixture(0f); // 재현할 양방향 통로
+            map.rooms[1].roomType = RoomType.Shop; // 입구 바로 다음 방에 상점 배치
+            map.rooms[1].shopId = "PROTO_SHOP_01"; // 기획서의 프로토타입 상품 풀
+            var session = new SessionData { map = map, runSeed = 7, tempCurrency = 0 }; // 재화가 없는 진행
+            var stage = new StageManager(session); // 실제 씬과 같은 상태 관리자
+            Assert.IsTrue(stage.TryMoveTo(1)); // 잔액 검사 없는 상점 입장
+            Assert.AreEqual(GameplayStateType.Shop, stage.State); // 상점 UI 표시를 위한 상태 전환
+            var offers = session.shopStates.Single().offers; // 이번 방에 보존된 상품
+            Assert.AreEqual(4, offers.Select(offer => offer.itemId).Distinct().Count()); // 중복 없는 네 상품
+            Assert.IsTrue(offers.All(offer => offer.price >= 80 && offer.price <= 150)); // 기획의 진열 가격 범위
+            Assert.AreEqual(0, session.tempCurrency); // 조회에 따른 재화 차감 방지
+        } // 상점 진입 검증 끝
+
+        [Test] // 구입과 갱신의 정합성 및 실패 복원 검증
+        public void Shop_FailedWritesRollBackAndSuccessfulSlotsStaySold() // 재화와 효과와 진열의 원자적 변경 확인
+        { // 상점 거래 검사 시작
+            var map = ConnectedFixture(0f); // 재현 가능한 방 배치
+            map.rooms[1].roomType = RoomType.Shop; // 거래용 상점
+            var session = new SessionData { map = map, runSeed = 7, mainCurrentHp = 50, tempCurrency = 350 }; // 구입과 갱신에 충분한 초기값
+            var stage = new StageManager(session); // 실제 거래 진입점
+            Assert.IsTrue(stage.TryMoveTo(1)); // 정식 탐험에서 상점 열기
+            var offer = stage.CurrentShop.offers[0]; // 첫 상품의 기존 판매 상태
+            Assert.Throws<InvalidOperationException>(() => stage.TryBuyShopOffer(0, 100, _ => throw new InvalidOperationException())); // 체크포인트 쓰기 실패 재현
+            Assert.AreEqual((50, 350, 0, false), (session.mainCurrentHp, session.tempCurrency, session.tempBuffs.Count, offer.purchased)); // 실패 후 모든 거래 정보 원복
+            Assert.AreEqual(GameplayStateType.Shop, stage.State); // 실패 뒤 계속 열린 상점
+            Assert.IsTrue(stage.TryBuyShopOffer(0, 100, _ => Assert.IsTrue(offer.purchased))); // 판매 처리와 같은 저장 경계 확인
+            Assert.IsTrue(stage.TryMoveTo(0)); // 구매 후 탐험으로 입구 복귀
+            Assert.IsTrue(stage.TryMoveTo(1)); // 같은 방의 진열 재사용
+            Assert.IsFalse(stage.TryBuyShopOffer(0, 100, _ => Assert.Fail())); // 구매 완료 슬롯의 가격 재차감 금지
+            var previous = stage.CurrentShop.offers; // 갱신 전 목록
+            Assert.Throws<InvalidOperationException>(() => stage.TryRefreshShop(_ => throw new InvalidOperationException())); // 갱신 저장 실패 재현
+            Assert.AreSame(previous, stage.CurrentShop.offers); // 실패한 진열 원복
+            Assert.AreEqual(350 - offer.price, session.tempCurrency); // 실패한 갱신 비용 미차감
+            Assert.IsTrue(stage.TryRefreshShop(_ => Assert.IsTrue(stage.CurrentShop.refreshUsed))); // 갱신과 사용 여부를 같은 저장으로 확정
+            Assert.AreEqual(350 - offer.price - 50, session.tempCurrency); // 첫 갱신 비용만 차감
+            Assert.AreSame(offer, stage.CurrentShop.offers[0]); // 판매 완료 상품과 위치 유지
+            Assert.IsFalse(stage.TryRefreshShop(_ => Assert.Fail())); // 두 번째 갱신과 저장 차단
+        } // 상점 거래 검사 끝
+
         private static List<int> Reachable(StageMap map) // 입구에서 방문 가능한 모든 방 탐색
         { // 연결 범위 조회 시작
             var visited = new List<int> { 0 }; // 입구 방문 표시

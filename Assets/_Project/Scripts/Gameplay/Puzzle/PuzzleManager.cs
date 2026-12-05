@@ -133,6 +133,27 @@ namespace ProjectP.Gameplay.Puzzle
         }
 
         /// <summary>새 보드로 처음부터 시작한다(턴 1). 시드를 주지 않으면 무작위 시드를 쓴다. 기본 행동력 설정은 유지한다.</summary>
+        internal void PlaceOpeningSpecial(GemType gem) // 전투 시작 보드에 구매한 특수 보석 배치
+        { // 특수 보석 배치 시작
+            var position = default(BoardPosition); // 배치할 일반 보석 위치
+            var found = false; // 보드에 사용 가능한 칸 확인
+            for (var index = 0; index < Board.CellCount; index++) // 아래 왼쪽부터 결정적인 위치 탐색
+            { // 일반 보석 탐색 시작
+                var cell = Board.FromIndex(index); // 후보 칸 조회
+                if (Board.IsSpecial(cell)) continue; // 이미 배치한 특수 보석 보존
+                if (!found) position = cell; // 같은 종류가 없을 때 사용할 첫 일반 칸
+                found = true; // 최소 한 일반 칸 발견
+                if (Board[cell] != gem) continue; // 같은 종류의 보석 위치 우선
+                position = cell; // 특수화할 같은 종류의 보석
+                break; // 확정 위치의 추가 검사 종료
+            } // 일반 보석 탐색 끝
+            if (!found) return; // 모든 칸이 특수 보석인 경우 제외
+            Board[position] = gem; // 구매한 특수 보석의 속성 설정
+            Board.SetSpecial(position, true); // 보드와 HUD에 표시할 특수 상태
+            boardView.Render(Board, database.GetGem); // 실제 보드의 특수 보석 다시 표시
+            boardView.SetLocked(true); // 첫 턴 시작 전까지 조작 잠금
+        } // 특수 보석 배치 끝
+
         public void Regenerate(int? seed = null)
         {
             if (generator == null) return;

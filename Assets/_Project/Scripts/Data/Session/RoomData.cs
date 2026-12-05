@@ -51,6 +51,7 @@ namespace ProjectP.Data // 런타임 탐험 데이터 영역
     [Serializable] // 스테이지 진행 동안 방별 상점 방문 상태 보관
     public sealed class RoomShopProgress // 상품 갱신과 구매를 같은 방에서 유지하는 상태
     { // 상점 기록 시작
+        public const int SlotCount = 4; // 기획서의 상점 진열 슬롯 수
         public int roomId; // 이 상품 목록을 가진 방 번호
         public bool refreshUsed; // 이번 상점의 1회 갱신 사용 여부
         public List<RoomShopOffer> offers = new List<RoomShopOffer>(); // 현재 상품 슬롯을 표시 순서로 보관

@@ -20,6 +20,7 @@ namespace ProjectP.Gameplay.Stage // Gameplay 상태 관리 영역
             Session.battleRecords ??= new List<RoomBattleProgress>(); // 이전 세션에 비어 있는 전투 목록 초기화
             Session.shopStates ??= new List<RoomShopProgress>(); // 이전 세션에 비어 있는 상점 목록 초기화
             Session.tempBuffs ??= new List<TempBuff>(); // 이전 세션의 임시 강화 목록 초기화
+            if (State == GameplayStateType.Shop && Rooms.Current?.VisibleType == RoomType.Shop) ShopRules.Open(Session, Rooms.Current); // 저장된 상점 진열 재사용
             if (Rooms.Current?.IsBattle == true && CurrentBattle == null // 예전 세션의 조우 기록 누락 여부
                 && (State == GameplayStateType.Battle || State == GameplayStateType.Defeat || State == GameplayStateType.Reward)) // 실제 조우가 진행 또는 완료된 단계
             { // 이전 기록 보완 시작
@@ -32,6 +33,7 @@ namespace ProjectP.Gameplay.Stage // Gameplay 상태 관리 영역
         public RoomManager Rooms { get; } // 연결 방 이동과 전투방 재등장 상태
         public RoomBattleProgress CurrentBattle => Session.battleRecords.FindLast(record => record?.roomId == Session.currentRoomIndex); // 같은 방에서 마지막으로 시작한 조우
         public GameplayStateType State => Session.gameplayState; // 같은 씬의 현재 상태
+        public RoomShopProgress CurrentShop => Session.shopStates.Find(record => record?.roomId == Session.currentRoomIndex); // 현재 방의 저장된 진열 조회
         public event Action<GameplayStateType> StateChanged; // 공통 HUD에 새 상태 알림
 
         public bool RestoreCheckpointState() // 다음 게임 진입에 맞춰 마지막 저장 상태 정규화
@@ -82,9 +84,20 @@ namespace ProjectP.Gameplay.Stage // Gameplay 상태 관리 영역
         public bool TryMoveTo(int roomId) // 연결된 방에 진입하고 현재 상황 표시
         { // 탐험 이동 시작
             if (State != GameplayStateType.Exploration || !Rooms.TryMoveTo(roomId)) return false; // 다른 상태 또는 연결 없는 이동 금지
+            if (Rooms.Current.VisibleType == RoomType.Shop) // 현재 방문한 방의 상점 확인
+            { // 무조건 상점 진입 시작
+                ShopRules.Open(Session, Rooms.Current); // 비용 없이 최초 진열 또는 재방문 상태 읽기
+                return TryTransition(GameplayStateType.Exploration, GameplayStateType.Shop); // 같은 씬에서 상점 열기
+            } // 무조건 상점 진입 끝
             if (!TryEnterBattle()) StateChanged?.Invoke(State); // 적이 없는 방의 탐험 후보와 현재 위치 갱신
             return true; // 새 방으로 실제 이동
         } // 탐험 이동 끝
+
+        public bool TryLeaveShop() => TryTransition(GameplayStateType.Shop, GameplayStateType.Exploration); // 구매 없이 이동 상태로 돌아가기
+
+        public bool TryBuyShopOffer(int slot, int maxHp, Action<SessionData> persist) => ShopRules.Buy(Session, CurrentShop, slot, maxHp, persist); // 확정된 구매와 탐험 상태 저장
+
+        public bool TryRefreshShop(Action<SessionData> persist) => ShopRules.Refresh(Session, CurrentShop, persist); // 진열 갱신을 한 번 저장
 
         public bool TryRetryBattle() // 같은 방과 조우 기록을 다시 사용
         { // 전투 재도전 시작
@@ -130,8 +143,13 @@ namespace ProjectP.Gameplay.Stage // Gameplay 상태 관리 영역
             if (outcome == BattleOutcome.Defeat) return TryTransition(GameplayStateType.Battle, GameplayStateType.Defeat); // 방 진입 체력을 유지한 패배 상태
             if (outcome != BattleOutcome.Victory || remainingHp < 1) return false; // 생존한 메인의 승리만 처리
             var record = CurrentBattle; // 실제로 완료된 조우의 전투 기록
-            GrantBattleReward(record); // 동일 조우의 중복 지급 없이 현재 승리 보상 거래
             Session.mainCurrentHp = remainingHp; // 승리한 전투의 체력을 다음 방까지 유지
+            foreach (var buff in Session.tempBuffs) // 승리로 완료한 전투의 임시 강화 수명 처리
+            { // 남은 전투 수 차감 시작
+                if (buff?.remainingBattles > 0) buff.remainingBattles--; // 적용한 전투만 소비하고 영구 임시 강화 유지
+            } // 남은 전투 수 차감 끝
+            Session.tempBuffs.RemoveAll(buff => buff == null || buff.remainingBattles == 0); // 끝난 효과와 비어 있는 저장 항목 제거
+            GrantBattleReward(record); // 현재 승리로 새로 받은 강화는 다음 전투부터 적용
             if (record != null) record.cleared = true; // 다음 단계에서 중복 없이 정산할 완료 기록
             Rooms.MarkBattleCleared(); // 클리어한 전투 방은 빈 방으로 저장
             return TryTransition(GameplayStateType.Battle, GameplayStateType.Reward); // 보상 확인 화면으로 전환

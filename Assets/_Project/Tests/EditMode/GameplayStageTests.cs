@@ -219,6 +219,71 @@ namespace ProjectP.Tests.EditMode // 스테이지 화면 검증 영역
             yield return new ExitPlayMode(); // 실제 자동 저장·이어하기 화면 검증 종료
         } // 중단 도전의 화면 복원 확인 끝
 
+        [UnityTest] // 실제 상점 구매와 방문·이어하기 검증
+        public IEnumerator Gameplay_ShopRetainsPurchasesAndRefreshAcrossResume() // 방별 상점 상태와 체크포인트 검사
+        { // 상점 씬 검사 시작
+            EditorSceneManager.OpenScene("Assets/_Project/Scenes/00_Boot.unity"); // 게임과 동일한 Boot 진입
+            yield return new EnterPlayMode(); // 실제 정식 씬과 서비스 시작
+            yield return WaitForScene(SceneNames.Title); // 타이틀 대기
+            InitializeIsolatedProfile(); // 사용자 프로필과 격리된 저장 위치
+            GameServices.Save.Data.hubPartyIds = new List<string> { "CH001", "CH006", "CH009", "CH013" }; // 검증 편성
+            GameServices.Save.Data.clearedStageIds.Add("STAGE_PROTO_01"); // 재도전 가능한 기존 스테이지
+            Assert.IsTrue(GameServices.Scenes.Load(SceneNames.MainHub)); // 정식 허브 입장
+            yield return WaitForScene(SceneNames.MainHub); // 허브 메뉴 준비
+            EnterStageFromCatalog(); // 기존 입장 조작으로 새 도전 시작
+            yield return WaitForScene(SceneNames.Gameplay); // 공통 퍼즐 씬 준비
+            var stage = Object.FindFirstObjectByType<GameplayUIController>().Stage; // 씬에서 제어하는 실제 세션
+            var destination = stage.Rooms.Connections[0]; // 첫 방향 버튼과 연결한 방
+            stage.Rooms.GetRoom(destination).roomType = RoomType.Shop; // 확정 시드와 무관하게 상점 돋움
+            stage.Rooms.GetRoom(destination).shopId = "PROTO_SHOP_01"; // 실제 상품 풀 키
+            ClickGameplay("GameplayMove1"); // 0 RunCurrency에서 실제 상점 입장
+            Assert.AreEqual(GameplayStateType.Shop, stage.State); // 잔액 제한 없는 상점 열기
+            Assert.IsFalse(Object.FindFirstObjectByType<PuzzleManager>().CanAct); // 상점에서 퍼즐 입력 잠금
+            Assert.IsFalse(GameObject.Find("GameplayShopOffer1").GetComponent<Button>().interactable); // 재화가 없는 구매 불가
+            Assert.AreEqual(4, stage.CurrentShop.offers.Count); // 화면의 네 진열 슬롯
+            stage.Session.tempCurrency = 350; // 거래 경로를 재현할 예시 잔액
+            ClickGameplay("GameplayShopLeave"); // 상품을 고르지 않고 나가기
+            ClickRoom(stage, 0); // 입구로 돌아가기
+            ClickGameplay("GameplayMove1"); // 같은 상점으로 들어가기
+            var slot = 0; // 다음 전투에 적용될 상품의 위치
+            while (stage.CurrentShop.offers[slot].price == 80) slot++; // 회복 외의 첫 상품 선택
+            var id = stage.CurrentShop.offers[slot].itemId; // 보존 여부를 검사할 상품 키
+            var price = stage.CurrentShop.offers[slot].price; // 최초 구매 가격
+            ClickGameplay($"GameplayShopOffer{slot + 1}"); // 실제 버튼으로 구매 확정
+            Assert.AreEqual(GameplayStateType.Exploration, stage.State); // 구매 뒤 같은 씬의 탐험으로 복귀
+            Assert.IsTrue(ReadTestSave().suspendedSession.shopStates[0].offers[slot].purchased); // 적용 효과와 함께 기록한 판매 상태
+            Assert.AreEqual(id, ReadTestSave().suspendedSession.tempBuffs[0].buffId); // 파일에 보존한 구매 효과
+            ClickRoom(stage, 0); // 입구 복귀
+            ClickGameplay("GameplayMove1"); // 판매 상태가 있는 상점 재방문
+            ClickGameplay("GameplayShopRefresh"); // 미판매 상품만 한 번 갱신
+            Assert.AreEqual(id, stage.CurrentShop.offers[slot].itemId); // 구매 완료 상품의 고정 위치
+            Assert.IsFalse(GameObject.Find("GameplayShopRefresh").GetComponent<Button>().interactable); // 추가 갱신 차단
+            var expected = ReadTestSave().suspendedSession; // 갱신까지 기록한 실제 디스크 상태
+            yield return ResumeFromDisk(); // 타이틀과 허브의 실제 이어하기 경로
+            stage = Object.FindFirstObjectByType<GameplayUIController>().Stage; // 다시 열린 상점 씬의 실제 상태
+            Assert.AreEqual(GameplayStateType.Shop, stage.State); // 중단한 상점으로 곧바로 진입
+            Assert.AreEqual(350 - price - 50, stage.Session.tempCurrency); // 구매와 갱신을 반영한 임시 잔액
+            Assert.AreEqual(id, stage.Session.tempBuffs[0].buffId); // 다음 전투의 적용 효과 유지
+            Assert.IsTrue(stage.CurrentShop.refreshUsed); // 갱신 사용 이력 복원
+            for (var index = 0; index < 4; index++) // 각 자리의 진열 순서와 판매 상태 검사
+            { // 진열 검증 시작
+                var saved = expected.shopStates[0].offers[index]; // 디스크에서 읽은 같은 자리
+                var resumed = stage.CurrentShop.offers[index]; // 이어하기 후 같은 자리
+                Assert.AreEqual((saved.itemId, saved.price, saved.purchased), (resumed.itemId, resumed.price, resumed.purchased)); // 상품 목록의 일치 확인
+            } // 진열 검증 끝
+            yield return new ExitPlayMode(); // 실제 화면 통합 검증 종료
+        } // 상점 씬 검사 끝
+
+        private static void ClickRoom(StageManager stage, int room) => ClickGameplay($"GameplayMove{new List<int>(stage.Rooms.Connections).IndexOf(room) + 1}"); // 연결 목록에서 목적지 버튼 선택
+
+        private static void ClickGameplay(string key) // 실제 공개 씬의 버튼 입력
+        { // 버튼 조작 시작
+            var button = GameObject.Find(key)?.GetComponent<Button>(); // 활성 화면에 연결된 실제 버튼
+            Assert.IsNotNull(button, key); // 조작의 연결 상태 검사
+            Assert.IsTrue(button.interactable, key); // 승인된 UI 조작만 실행
+            button.onClick.Invoke(); // 실제 클릭과 같은 리스너 실행
+        } // 버튼 조작 끝
+
         private static void VerifyMainHubPanels() // 메인 허브의 실제 내비게이션과 진행 표시
         { // 허브의 홈 상태 확인 시작
             var home = GameObject.Find("HubHomePanel"); // 초기 홈 패널
@@ -409,6 +474,7 @@ namespace ProjectP.Tests.EditMode // 스테이지 화면 검증 영역
                 Assert.IsTrue(button.interactable); // 유효한 연결 방향만 표시되는지 확인
                 button.onClick.Invoke(); // 씬의 실제 이동 입력 사용
                 Assert.AreEqual(destination, stage.Session.currentRoomIndex); // 선택한 방으로 들어갔는지 확인
+                if (stage.State == GameplayStateType.Shop) GameObject.Find("GameplayShopLeave").GetComponent<Button>().onClick.Invoke(); // 실제 경로의 상점을 나가고 이동 계속
             } // 다음 연결 방 선택 끝
         } // 실제 전투 경로 찾기 끝
 

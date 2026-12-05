@@ -34,6 +34,8 @@ namespace ProjectP.Gameplay.Battle // 전투 파티 영역
         public SkillData SkillAt(int slot) => skills[slot]; // 대표 스킬의 종류와 이름
         public int RemainingTurns(int slot) => cooldowns[slot]; // 화면에 쓰는 스킬별 쿨타임
 
+        internal void BoostMainSkill(int percent) => skillScales[0] *= 1m + percent / 100m; // 이번 시도의 메인 스킬 효과 보너스
+
         internal void AdjustDebugCooldowns(int change) // 검증용 파티 쿨타임 조정
         { // 파티 쿨타임 조정 시작
             for (var i = 0; i < cooldowns.Length; i++) cooldowns[i] = Math.Max(0, cooldowns[i] + change); // 네 슬롯의 현재 쿨타임 변경

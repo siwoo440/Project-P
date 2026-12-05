@@ -6,6 +6,8 @@ namespace ProjectP.Gameplay.Room // 도전 세션의 난수 분리 영역
 
         public static int RespawnSeed(int runSeed, int roomId, int visit) => Derive(runSeed, 0x52455350u, roomId, visit); // 같은 방의 빈 상태 방문 수만 참고
 
+        internal static int ShopSeed(int runSeed, int roomId, bool refresh) => Derive(runSeed, 0x53484F50u, roomId, refresh ? 1 : 0); // 상점 첫 진열과 갱신용 독립 난수
+
         public static int BoardSeed(int runSeed, int roomId, int battle, int attempt) => unchecked(Derive(runSeed, 0x424F4152u, roomId, battle) + attempt * (int)0x9E3779B9u) & int.MaxValue; // 같은 전투의 보드 시도마다 다른 양수 범위 시드
 
         private static int Derive(int seed, uint stream, int key, int number) // 난수 종류와 객체 및 순번을 조합

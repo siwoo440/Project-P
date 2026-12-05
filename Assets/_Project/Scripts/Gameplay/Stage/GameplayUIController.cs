@@ -32,6 +32,10 @@ namespace ProjectP.Gameplay.Stage // Gameplay 공통 화면 영역
         [SerializeField] private Button missingReturn; // 세션이 없을 때 MainHub 복귀
         [SerializeField] private Button settingsButton; // 공통 설정 열기 버튼
         [SerializeField] private SettingsPanel settings; // 타이틀과 같은 볼륨 설정 창
+        [SerializeField] private Button[] shopOffers; // 네 가지 상품의 구매 버튼
+        [SerializeField] private Button shopRefresh; // 비용을 표시할 갱신 버튼
+        [SerializeField] private Button shopLeave; // 구매 없이 탐험으로 돌아가기
+        [SerializeField] private TMP_Text shopStatus; // 현재 방 상점의 상태와 저장 오류
         private BattleManager battleManager; // 현재 방 전투를 실행하는 공통 관리자
         private EnemyData[] activeEnemies; // 현재 방이 지정한 적 에셋 순서
         private int stageMaxHp; // 편성 패시브를 반영해 표시할 최대 체력
@@ -49,7 +53,8 @@ namespace ProjectP.Gameplay.Stage // Gameplay 공통 화면 영역
             { // 스테이지 시작 준비
                 var definition = database.GetStage(session.stageId); // 세션이 요청한 스테이지 정의
                 Stage = new StageManager(session, definition, id => database.GetReward(id)?.Values); // 세션과 정의에 따른 보상·상태 구성
-                stageMaxHp = session.party?.main?.maxHp ?? 0; // 전투 전 HUD의 기본 최대 체력
+                stageMaxHp = session.party?.main != null && session.party.passives?.Count == PartyFormation.PassiveSlotCount // 저장한 정상 편성 검사
+                    ? new BattleParty(database, session.party).MainStats.MaxHp : session.party?.main?.maxHp ?? 0; // 탐험과 상점에서 전투와 같은 최대 체력 사용
                 var restored = Stage.RestoreCheckpointState(); // 저장한 일반 전투 보상 방을 이동 화면으로 복원
                 Stage.StateChanged += OnStageChanged; // 상태 전환과 실제 전투 진입 연결
                 ApplyStageState(Stage.State, restored || Stage.State == GameplayStateType.Battle); // 복원 상태 또는 이어한 전투의 새 보드 시도 저장
@@ -62,6 +67,13 @@ namespace ProjectP.Gameplay.Stage // Gameplay 공통 화면 영역
             missingReturn.onClick.AddListener(ReturnToMainHub); // 진입 정보가 없을 경우 허브로 돌아가기
             settingsButton.onClick.AddListener(settings.Open); // 공통 볼륨 설정 패널 표시
             battlePass.onClick.AddListener(() => battleManager.TryAdvance()); // 열린 플레이어 턴을 실제로 넘기기
+            shopLeave.onClick.AddListener(() => Stage?.TryLeaveShop()); // 상점에서 탐험으로 돌아가기
+            shopRefresh.onClick.AddListener(() => ChangeShop(null)); // 방당 한 번의 진열 갱신
+            for (var index = 0; index < shopOffers.Length; index++) // 실제 상품 버튼마다 거래 연결
+            { // 구매 버튼 연결 시작
+                var slot = index; // 해당 버튼의 고정 슬롯
+                shopOffers[index].onClick.AddListener(() => ChangeShop(slot)); // 현재 슬롯 구매 요청
+            } // 구매 버튼 연결 끝
             for (var i = 0; i < skills.Length; i++) // 대표 스킬 버튼마다 슬롯 연결
             { // 대표 스킬 입력 등록 시작
                 var slot = i; // 현재 버튼에 해당하는 대표 스킬 순번
@@ -99,7 +111,7 @@ namespace ProjectP.Gameplay.Stage // Gameplay 공통 화면 영역
             { // 현재 방 전투 시작
                 StartRoomBattle(); // 실제 편성과 적 배치로 새 보드 생성
             } // 현재 방 전투 시작 끝
-            if (checkpoint && state is GameplayStateType.Exploration or GameplayStateType.Battle or GameplayStateType.Reward) SaveCheckpoint(); // 방과 전투의 확정된 경계에서만 자동 저장
+            if (checkpoint && state is GameplayStateType.Exploration or GameplayStateType.Battle or GameplayStateType.Reward or GameplayStateType.Shop) SaveCheckpoint(); // 이동·전투·상점 진입의 자동 저장
             if (state != GameplayStateType.Battle && battleManager.Party != null) // 승패 이후 현재 전투에서 나가는 경우
             { // 이전 전투 정리 시작
                 activeEnemies = null; // 화면에서 이전 적 배치 해제
@@ -148,7 +160,7 @@ namespace ProjectP.Gameplay.Stage // Gameplay 공통 화면 영역
             } // 현재 조우를 열 수 없는 경우 끝
             battleError.text = ""; // 새 전투 준비 성공 후 오류 표시 해제
             activeEnemies = entries; // HUD와 전투에 같은 적 순서 사용
-            battleManager.StartBattle(Stage.Session.party, entries, Stage.CurrentBattle.entryPlayerHp, seed); // 기록된 진입 체력과 새 보드로 조우 시작
+            battleManager.StartBattle(Stage.Session.party, entries, Stage.CurrentBattle.entryPlayerHp, seed, Stage.Session.tempBuffs); // 기록한 체력·보드·효과로 조우 시작
         } // 전투 방 준비 끝
 
         private void OnBattleChanged() // 실제 턴·적 상태 표시와 종료 처리
@@ -168,6 +180,7 @@ namespace ProjectP.Gameplay.Stage // Gameplay 공통 화면 영역
             noSessionPanel.SetActive(!hasStage); // 세션이 없을 때 입장 안내
             var panelIndex = PanelIndex(state); // 기존 상태 enum 값과 조립 순서를 구분
             for (var i = 0; i < statePanels.Length; i++) statePanels[i].SetActive(hasStage && i == panelIndex); // 현재 Gameplay 상태 패널만 표시
+            if (state == GameplayStateType.Shop) RenderShop(); // 진열과 구매 가능 상태 표시
 
             var character = session?.party?.main; // 공통 메인 캐릭터 능력치 사본
             var room = Stage?.Rooms.Current; // 실제로 현재 들어와 있는 방
@@ -271,12 +284,47 @@ namespace ProjectP.Gameplay.Stage // Gameplay 공통 화면 영역
             if (rooms != null && slot < rooms.Count) Stage.TryMoveTo(rooms[slot]); // 실제 연결 검사를 거쳐 지도 상태 갱신
         } // 이동 버튼 처리 끝
 
+        private void ChangeShop(int? slot) // 구매 또는 갱신 요청의 저장 처리
+        { // 상점 요청 시작
+            if (Stage?.State != GameplayStateType.Shop) return; // 상점 외부의 입력 제외
+            try // 거래에 따라 한 번의 정상 체크포인트 기록
+            { // 실제 거래 시작
+                var persist = (Action<SessionData>)GameServices.Save.SaveCheckpoint; // 도전 세션의 공통 저장 경계
+                var committed = slot.HasValue ? Stage.TryBuyShopOffer(slot.Value, stageMaxHp, persist) : Stage.TryRefreshShop(persist); // 구매 또는 갱신 처리
+                if (committed) checkpointFailed = false; // 정상 거래의 기존 저장 오류 표시 해제
+                Render(Stage.State); // 진열이나 구매 후의 탐험 화면 갱신
+            } // 실제 거래 끝
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException) // 거래 저장 실패의 화면 처리
+            { // 실패 처리 시작
+                checkpointFailed = true; // 이전 저장을 유지한 상태의 피드백
+                Render(Stage.State); // 원복한 진열과 재화 다시 표시
+                shopStatus.text = "저장에 실패했습니다. 다시 시도하세요."; // 복구 가능한 거래 실패 안내
+            } // 실패 처리 끝
+        } // 상점 요청 끝
+
+        private void RenderShop() // 상점에 들어오거나 거래 후 진열 갱신
+        { // 진열 표시 시작
+            var shop = Stage.CurrentShop; // 해당 방의 저장된 진열
+            shopRefresh.interactable = ShopRules.CanRefresh(Stage.Session, shop); // 비용과 사용 이력을 확인한 버튼 상태
+            shopStatus.text = shop?.refreshUsed == true ? "갱신 사용 완료" : "RunCurrency로 상품을 구매할 수 있습니다."; // 현재 방의 갱신 안내
+            for (var index = 0; index < shopOffers.Length; index++) // 네 가지 상품의 실제 상태 표시
+            { // 개별 상품 표시 시작
+                var offer = shop?.offers.Count > index ? shop.offers[index] : null; // 이전 저장에 비어 있는 자리도 처리
+                var product = ShopRules.GetProduct(offer?.itemId); // 가격과 함께 표시할 이름 및 효과
+                var button = shopOffers[index]; // 현재 상품의 구매 버튼
+                button.GetComponentInChildren<TMP_Text>().text = product.Id == null ? "상품 없음" // 잘못된 저장 키의 비활성 자리
+                    : $"{product.Title}\n{product.Detail}\n{(offer.purchased ? "판매 완료" : $"{offer.price} RunCurrency")}"; // 가격 또는 판매 완료 표시
+                button.interactable = ShopRules.CanBuy(Stage.Session, offer, stageMaxHp); // 구매 제한과 잔액을 실제 버튼에 반영
+            } // 개별 상품 표시 끝
+        } // 진열 표시 끝
+
         private static int PanelIndex(GameplayStateType state) => state switch // 공통 Gameplay 상태의 표시 패널
         { // 단계별 패널 색인 시작
             GameplayStateType.Battle => 1, // 전투 패널
             GameplayStateType.Reward => 2, // 보상 확인 패널
             GameplayStateType.Defeat => 3, // 패배 재도전 패널
             GameplayStateType.Cleared => 4, // 스테이지 완료 패널
+            GameplayStateType.Shop => 5, // 스테이지 내 상품 및 갱신 조작
             _ => 0 // 이동 패널과 추후 확장할 방 유형
         }; // 단계별 패널 색인 끝
 
