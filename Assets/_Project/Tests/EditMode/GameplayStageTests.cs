@@ -252,6 +252,7 @@ namespace ProjectP.Tests.EditMode // 스테이지 화면 검증 영역
             yield return new EnterPlayMode(); // 실제 정식 씬과 서비스 시작
             yield return WaitForScene(SceneNames.Title); // 타이틀 대기
             InitializeIsolatedProfile(); // 사용자 프로필과 격리된 저장 위치
+            GameServices.Save.Data.firstPlayGuide = true; // 새 저장 파일의 상점 튜토리얼 활성화
             GameServices.Save.Data.hubPartyIds = new List<string> { "CH001", "CH006", "CH009", "CH013" }; // 검증 편성
             GameServices.Save.Data.clearedStageIds.Add("STAGE_PROTO_01"); // 재도전 가능한 기존 스테이지
             Assert.IsTrue(GameServices.Scenes.Load(SceneNames.MainHub)); // 정식 허브 입장
@@ -267,8 +268,13 @@ namespace ProjectP.Tests.EditMode // 스테이지 화면 검증 영역
             Assert.IsFalse(Object.FindFirstObjectByType<PuzzleManager>().CanAct); // 상점에서 퍼즐 입력 잠금
             Assert.IsFalse(GameObject.Find("GameplayShopOffer1").GetComponent<Button>().interactable); // 재화가 없는 구매 불가
             Assert.AreEqual(4, stage.CurrentShop.offers.Count); // 화면의 네 진열 슬롯
-            stage.Session.tempCurrency = 350; // 거래 경로를 재현할 예시 잔액
+            yield return null; // 실제 상점 조작 안내 표시 대기
+            AssertGuide("상점"); // 골드가 없어도 리아의 상점 안내 표시
+            AssertLearned(FirstPlayStep.Shop, false); // 상점 진입만으로 이용 완료를 앞당기지 않는지 확인
             ClickGameplay("GameplayShopLeave"); // 상품을 고르지 않고 나가기
+            AssertLearned(FirstPlayStep.Shop); // 구매 없이도 상점 교육 완료
+            Assert.AreEqual(0, stage.Session.tempCurrency); // 상점 교육에 따른 골드 지출 없음
+            stage.Session.tempCurrency = 350; // 기존 구매 검증용 잔액
             ClickRoom(stage, 0); // 입구로 돌아가기
             ClickRoom(stage, destination); // 같은 상점으로 들어가기
             var slot = 0; // 다음 전투에 적용될 상품의 위치
@@ -400,6 +406,8 @@ namespace ProjectP.Tests.EditMode // 스테이지 화면 검증 영역
             yield return new EnterPlayMode(); // 실제 게임 화면 시작
             yield return WaitForScene(SceneNames.Title); // Boot 서비스 초기화 대기
             InitializeIsolatedProfile(); // 검증용 파일에만 이어하기 저장
+            GameServices.Save.Data.firstPlayGuide = true; // 첫 플레이의 보상과 성장 안내 활성화
+            GameServices.Save.Data.firstPlaySteps = FirstPlayStep.Enter | FirstPlayStep.Connect; // 보석 안내가 끝난 단계에서 보스 검증
             GameServices.Save.Data.hubPartyIds = new List<string> { "CH001", "CH006", "CH009", "CH013" }; // 실제 네 캐릭터의 편성
             Assert.IsTrue(GameServices.Scenes.Load(SceneNames.MainHub)); // 정식 허브로 이동
             yield return WaitForScene(SceneNames.MainHub); // 실제 스테이지 목록 준비
@@ -445,7 +453,10 @@ namespace ProjectP.Tests.EditMode // 스테이지 화면 검증 영역
             ClickGameplay("GameplayBattlePass"); // 다음 턴 시작의 실제 전투 승리 판정
             Assert.AreEqual(GameplayStateType.Reward, stage.State); // 실제 보스 처치의 보상 확인
             Assert.AreEqual(0, stage.CurrentBattle.grantedRunCurrency); // 보스는 스테이지 클리어에서만 지급
+            yield return null; // 첫 승리의 실제 보상 안내 갱신
+            AssertGuide("첫 승리 보상"); // 첫 보상 화면을 알려 주는 리아 말풍선
             ClickGameplay("GameplayRewardContinue"); // 승리 확인 후 핵심 회복 스토리 시작
+            AssertLearned(FirstPlayStep.Victory); // 결과를 확인하고 이어간 뒤의 완료 기록
             Assert.AreEqual(GameplayStateType.Story, stage.State); // 보상을 먼저 지급하지 않는 핵심 회복
             ClickGameplay("GameplayStoryNext"); // 핵심 회복의 마지막 페이지에서 일시 중단
             yield return ResumeFromDisk(); // 파일에 저장된 보스 이후 페이지에서 이어하기
@@ -463,8 +474,16 @@ namespace ProjectP.Tests.EditMode // 스테이지 화면 검증 영역
             CollectionAssert.Contains(saved.unlockedCharacterIds, "CH017"); // 새 캐릭터 보유 목록 등록
             Assert.AreEqual("SKILL_CH017_01", saved.characters.Find(progress => progress.characterId == "CH017").selectedSkillId); // 신규 캐릭터 편성과 스킬 강화의 기본 기록
             Assert.IsFalse(saved.hasSuspendedSession); // 보스 클리어 확정 후 이어하기 기록 정리
+            AssertLearned(FirstPlayStep.Settlement); // 실제 보상과 함께 기록한 튜토리얼 정산
+            yield return null; // 실제 클리어 화면의 리아 안내 배치
+            AssertGuide("스테이지 정산"); // 보상 결과에서 허브로 돌아가는 첫 안내
             ClickGameplay("GameplayClearedReturn"); // 실제 클리어 화면 버튼으로 허브 복귀
             yield return WaitForScene(SceneNames.MainHub); // 정식 허브 화면의 진행 갱신 대기
+            AssertGuide("캐릭터 성장"); // 정산 이후 실제 성장 메뉴 안내
+            AssertLearned(FirstPlayStep.Growth, false); // 성장 탭을 열기 전 완료되지 않은 단계
+            ClickGameplay("HubNavGrowth"); // 실제 성장 메뉴 입장
+            AssertLearned(FirstPlayStep.Growth); // 강화 구매 없이 학습 완료
+            ClickGameplay("HubNavHome"); // 기존 검증의 허브 홈 경로 복원
             ClickGameplay("HubStageSelect"); // 허브에서 행성 탐색 열기
             ClickGameplay("PlanetCampaign"); // 기존 캠페인의 진행 정보 보기
             ClickGameplay("StagePrevChapter"); // 보스를 처치한 이전 챕터 보기
@@ -1210,6 +1229,143 @@ namespace ProjectP.Tests.EditMode // 스테이지 화면 검증 영역
             Assert.IsFalse(description.isTextOverflowing, name); // 고정된 카드 안에 설명 전체 표시
             Assert.That(description.textInfo.lineCount, Is.InRange(1, 2), name); // 설명은 최대 두 줄까지 표시
         } // 카드 콘텐츠 검사 끝
+
+        [UnityTest] // 첫 게임의 안내와 실제 조작 및 이어하기 검증
+        public IEnumerator FirstPlayGuide_FollowsRealActionsAndRestoresTheNextLesson() // 우주선부터 첫 보석 확정까지 실제 플레이
+        { // 첫 플레이 검사 시작
+            EditorSceneManager.OpenScene("Assets/_Project/Scenes/00_Boot.unity"); // 게임의 정식 시작 경로
+            yield return new EnterPlayMode(); // 실제 씬과 UI 활성화
+            yield return WaitForScene(SceneNames.Title); // 타이틀 버튼 준비
+            InitializeIsolatedProfile(); // 기존 진행을 격리할 검증 프로필
+            ClickGameplay("NewGameButton"); // 타이틀의 실제 새 게임 요청
+            ClickGameplay("YesButton"); // 검증 프로필의 새 게임 확정
+            yield return WaitForScene(SceneNames.MainHub); // 우주선의 첫 안내 표시 대기
+            AssertGuide("첫 인사"); // 처음 허브에 도착했을 때 리아의 방문 인사
+            ClickGameplay("FirstPlayNext"); // 실제로 인사 대사를 넘기는 입력
+            yield return null; // 다음 안내의 화면 갱신
+            AssertGuide("행성 탐색"); // 대사 다음에 처음 할 조작 설명
+            ClickGameplay("HubStageSelect"); // 우주선에서 행성 목록 열기
+            yield return null; // 열린 행성 목록과 포인터 배치 대기
+            Assert.IsNotNull(GameObject.Find("FirstPlayHand")); // 행성 선택의 실제 손 아이콘
+            ClickGameplay("PlanetChoice01"); // 추천 행성을 실제로 선택
+            yield return null; // 스테이지 안내 갱신 대기
+            AssertGuide("스테이지 입장"); // 행성을 선택한 뒤 나타나는 입장 안내
+            ClickGameplay("StageChoice01"); // 첫 번째 열린 스테이지 선택
+            ClickGameplay("StageReview"); // 실제 편성 미리보기
+            ClickGameplay("StageEnter"); // 스테이지 입장 확정
+            yield return WaitForScene(SceneNames.Gameplay); // 입장 완료 후 스테이지 안내 준비
+            AssertGuide("방 이동"); // 첫 방에서 실제 이동 안내 표시
+            var hud = Object.FindFirstObjectByType<GameplayUIController>(); // 현재 정상 입장한 실제 Gameplay 화면
+            var practiceRoom = hud.Stage.Rooms.GetRoom(hud.Stage.Rooms.Connections[0]); // 검증용 조우의 실제 연결 방
+            practiceRoom.roomType = RoomType.Battle; // 재현 가능한 일반 전투 방
+            practiceRoom.enemyIds = new List<string> { "EN001", "EN001", "EN001" }; // 여러 조작을 받을 연습 조우 구성
+            ClickRoom(hud.Stage, practiceRoom.roomId); // 연결된 화살표를 눌러 첫 전투 진입
+            yield return null; // 전투 화면과 안내 갱신
+            AssertGuide("공격 대상"); // 이동 후 생존 적을 가리키는 안내
+            var strip = GameObject.Find("GameplayEnemyStrip"); // 현재 전투의 공격 대상들
+            strip.GetComponentInChildren<Button>().onClick.Invoke(); // 실제 대상 버튼 누르기
+            yield return null; // 대상 성공 이후 안내 반영
+            AssertGuide("보석 연결"); // 적을 고르면 나타나는 연결 시범
+            var puzzle = Object.FindFirstObjectByType<PuzzleManager>(); // 실제 플레이 퍼즐판
+            Assert.IsTrue(puzzle.BeginConnection(new BoardPosition(0, 0))); // 보장한 첫 연습 보석 선택
+            Assert.AreEqual(ConnectionResult.Added, puzzle.ExtendConnection(new BoardPosition(0, 1))); // 보장한 두 번째 연습 보석 연결
+            puzzle.EndConnection(false); // 실제 보드 경로 확정
+            AssertGuide("보석 연결"); // 낙하 이전에 완료로 넘어가지 않는 안내
+            AssertLearned(FirstPlayStep.Connect, false); // 애니메이션 중 디스크 완료 플래그 미기록 확인
+            yield return WaitForPracticeRefill(puzzle); // 보석 낙하와 보충까지 확인
+            AssertGuide("되돌리기와 취소"); // 첫 보석 경로의 보충까지 마친 뒤 다음 안내
+            AssertLearned(FirstPlayStep.Welcome | FirstPlayStep.Planet | FirstPlayStep.Enter | FirstPlayStep.Move | FirstPlayStep.Target | FirstPlayStep.Connect | FirstPlayStep.Physical); // 실제로 완료한 허브·방·공격 조작의 저장 확인
+            yield return ResumeFromDisk(); // 실제 저장했던 조우를 이어하기로 다시 실행
+            AssertGuide("되돌리기와 취소"); // 완료한 연결 대신 다음 학습 지점 복원
+            ClickGameplay("FirstPlaySkip"); // 안내를 건너뛰고 현재 전투 유지
+            yield return null; // 숨긴 상태의 화면 갱신
+            Assert.IsNull(GameObject.Find("FirstPlayGuide")); // 건너뛴 말풍선 숨김
+            Assert.IsTrue(ReadTestSave().firstPlayGuideHidden); // 이어하기에 적용할 건너뛰기 상태 저장
+            ClickGameplay("GameplayTutorialOpen"); // 조작 안내 버튼으로 처음 시범 다시 열기
+            yield return null; // 재개한 안내의 위치 갱신
+            AssertGuide("되돌리기와 취소"); // 건너뛰기 앞의 학습 지점 보존
+            Assert.IsFalse(ReadTestSave().firstPlayGuideHidden); // 새 조작 안내에서 다시 저장한 표시 상태
+            puzzle = Object.FindFirstObjectByType<PuzzleManager>(); // 이어하기에서 교체된 실제 퍼즐판
+            var first = new BoardPosition(0, 0); // 취소 연습의 첫 보석
+            Assert.IsTrue(puzzle.BeginConnection(first)); // 정상적인 한 칸 선택
+            puzzle.EndConnection(false); // 판 안에 한 칸만 놓는 미완성 조작
+            AssertLearned(FirstPlayStep.Cancel, false); // 미완성 연결을 명시적 취소로 기록하지 않는지 확인
+            var turn = puzzle.TurnNumber; // 정상 취소 전 소비한 턴 수
+            StartPracticeRoute(puzzle, GemType.Heal, 2); // 적을 공격하지 않는 짧은 연습 경로
+            Assert.AreEqual(ConnectionResult.Backtracked, puzzle.ExtendConnection(first)); // 이전 보석으로 돌아가는 실제 입력
+            AssertLearned(FirstPlayStep.Backtrack); // 되돌리기 결과의 디스크 기록
+            AssertLearned(FirstPlayStep.Cancel, false); // 돌아가기와 별개인 취소 상태
+            puzzle.EndConnection(true); // 보드 밖 놓기로 실제 경로 취소
+            AssertLearned(FirstPlayStep.Cancel); // 명시적 취소의 디스크 기록
+            Assert.AreEqual(turn, puzzle.TurnNumber); // 취소로 턴이 소비되지 않는지 확인
+            yield return null; // 다음 안내 표시를 기다리는 프레임
+            AssertGuide("행동력과 턴"); // 취소가 끝난 뒤 턴 안내
+            ClickGameplay("GameplayBattlePass"); // 정식 버튼으로 턴을 넘기는 실제 입력
+            AssertLearned(FirstPlayStep.Pass); // 유효한 턴 넘기기의 디스크 기록
+            ClickGameplay("GameplaySkill1"); // 정식 대표 스킬 사용
+            AssertLearned(FirstPlayStep.Skill); // 실제 대표 스킬 실행 성공의 디스크 기록
+            StartPracticeRoute(puzzle, GemType.Heal, 4); // 적을 죽이지 않는 네 보석 연결
+            puzzle.EndConnection(false); // 첫 콤보의 실제 경로 확정
+            yield return WaitForPracticeRefill(puzzle); // 콤보 적용과 실제 보충 완료 대기
+            AssertLearned(FirstPlayStep.Combo); // 실제 4연속 콤보 발동 기록
+            AssertLearned(FirstPlayStep.Enhanced, false); // 네 보석 때 강화가 생성되지 않는지 확인
+            StartPracticeRoute(puzzle, GemType.Heal, 5); // 강화 보석을 만드는 다섯 보석 연결
+            puzzle.EndConnection(false); // 강화 보석 생성 경로 확정
+            yield return WaitForPracticeRefill(puzzle); // 생성한 강화 보석의 낙하와 보충 대기
+            AssertLearned(FirstPlayStep.Enhanced); // 실제 강화 보석 생성 확인
+            StartPracticeRoute(puzzle, GemType.Heal, 5); // 기본 행동력 범위에서 남은 피버 게이지 충전
+            puzzle.EndConnection(false); // 다음 턴의 피버를 준비하는 확정 입력
+            AssertLearned(FirstPlayStep.Fever, false); // 충전만 된 시점에 실제 발동으로 기록되지 않는지 확인
+            yield return WaitForPracticeRefill(puzzle); // 새 플레이어 턴의 실제 피버 적용 대기
+            AssertLearned(FirstPlayStep.Fever); // 첫 피버 턴이 시작된 상태 저장
+            StartPracticeRoute(puzzle, GemType.Heal, 7); // 무지개를 만드는 일곱 보석 연결
+            puzzle.EndConnection(false); // 무지개 보석의 실제 생성
+            yield return WaitForPracticeRefill(puzzle); // 생성 보석의 보충 완료 대기
+            AssertLearned(FirstPlayStep.RainbowCreated); // 피버 행동력으로 무지개를 만든 기록
+            Assert.IsTrue(puzzle.BeginConnection(new BoardPosition(0, 6))); // 방금 생성한 무지개 보석 선택
+            puzzle.EndConnection(false, allowSingleRainbow: true); // 실제 단독 클릭 기술 실행
+            yield return WaitForPracticeRefill(puzzle); // 무지개 클릭 소비 후 실제 보충 대기
+            AssertLearned(FirstPlayStep.RainbowClick); // 단독 클릭만 완료로 기록
+            AssertLearned(FirstPlayStep.RainbowUltimate, false); // 아직 실행하지 않은 필살기 상태
+            StartPracticeRoute(puzzle, GemType.Rainbow, 3); // 생성한 무지개가 세 개 이어진 상황 준비
+            puzzle.EndConnection(false); // 무지개 세 개의 실제 필살기 연결
+            yield return WaitForPracticeRefill(puzzle); // 필살기 연출과 보충 완료 대기
+            AssertLearned(FirstPlayStep.RainbowUltimate); // 필살기 별도 학습 기록
+            yield return new ExitPlayMode(); // 실제 씬 통합 검사 종료
+        } // 첫 플레이 검사 끝
+
+        private static void AssertLearned(FirstPlayStep expected, bool learned = true) // 실제 파일에 저장한 별도 학습 단계 조회
+        { // 디스크 플래그 확인 시작
+            Assert.AreEqual(learned, (ReadTestSave().firstPlaySteps & expected) == expected, expected.ToString()); // 예상한 조작 완료 또는 미완료 여부
+        } // 디스크 플래그 확인 끝
+
+        private static IEnumerator WaitForPracticeRefill(PuzzleManager puzzle) // 실제 보드 처리와 안내 갱신까지 대기
+        { // 보충 확인 시작
+            var timeout = Time.realtimeSinceStartup + 10f; // 애니메이션 최대 대기 시간
+            while (puzzle.IsResolving && Time.realtimeSinceStartup < timeout) yield return null; // 실제 보석 제거와 낙하 실행
+            Assert.IsFalse(puzzle.IsResolving); // 지정 시간 안에 보석 처리 완료 확인
+            yield return null; // 저장한 효과를 화면에 반영하는 프레임
+        } // 보충 확인 끝
+
+        private static void StartPracticeRoute(PuzzleManager puzzle, GemType type, int length) // 규칙 검증용 보석을 실제 경로로 입력
+        { // 조작 가능한 검증 경로 준비 시작
+            for (var column = 0; column < length; column++) // 바닥 줄에 필요한 보석 개수 지정
+            { // 검증용 보석 설정 시작
+                var cell = new BoardPosition(0, column); // 낙하 후에도 위치를 확인할 아래 줄
+                puzzle.Board[cell] = type; // 이번 테스트에 사용할 실제 보석 종류
+                puzzle.Board.SetSpecial(cell, false); // 일반 보석을 새로 연결하는 조건
+                puzzle.Board.SetLockTurns(cell, 0); // 시나리오에서 잠금 영향을 격리한 경로
+                if (column == 0) Assert.IsTrue(puzzle.BeginConnection(cell)); // 첫 보석을 실제로 선택
+                else Assert.AreEqual(ConnectionResult.Added, puzzle.ExtendConnection(cell)); // 다음 인접 칸을 실제 경로에 추가
+            } // 검증용 보석 설정 끝
+        } // 조작 가능한 검증 경로 준비 끝
+
+        private static void AssertGuide(string title) // 현재 뜬 리아 말풍선의 제목 확인
+        { // 말풍선 확인 시작
+            var label = GameObject.Find("FirstPlayTitle"); // 실제 게임에 표시한 현재 학습 제목
+            Assert.IsNotNull(label, title); // 현재 안내의 표시 여부 확인
+            Assert.AreEqual(title, label.GetComponent<TMP_Text>().text); // 성공한 조작과 다음 학습 단계 일치
+        } // 말풍선 확인 끝
 
         [UnityTest] // 행성 선택부터 실제 Gameplay 배경 표시까지 검증
         public IEnumerator MainHub_SelectsEightPlanetsAndEntersTheirStages() // 여덟 행성의 스테이지 목록 및 실제 도전

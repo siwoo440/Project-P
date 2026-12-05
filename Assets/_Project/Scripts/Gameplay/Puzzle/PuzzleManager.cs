@@ -103,6 +103,7 @@ namespace ProjectP.Gameplay.Puzzle
 
         /// <summary>보드 밖에서 놓거나 최소 연결 수에 못 미치거나 우클릭·ESC로 취소한 경우의 턴 유지 알림.</summary>
         public event Action ConnectionCanceled;
+        public event Action ConnectionCanceledByPlayer; // 보드 밖 놓기와 명시적인 취소 키의 별도 학습 이벤트
 
         private void Start()
         {
@@ -155,7 +156,7 @@ namespace ProjectP.Gameplay.Puzzle
             boardView.SetLocked(true); // 첫 턴 시작 전까지 조작 잠금
         } // 특수 보석 배치 끝
 
-        public void Regenerate(int? seed = null)
+        public void Regenerate(int? seed = null, bool practice = false) // 시드로 보드를 생성하고 첫 연습 경로 보장
         {
             if (generator == null) return;
 
@@ -165,6 +166,10 @@ namespace ProjectP.Gameplay.Puzzle
             var config = database.Puzzle;
             Seed = seed ?? UnityEngine.Random.Range(0, 1_000_000);
             Board = generator.Generate(config.Rows, config.Columns, Seed);
+            if (practice) // 새 플레이어의 첫 연습이 진행 중인 경우
+            { // 최소 연결과 강화 경로 배치 시작
+                for (var column = 0; column < Math.Min(Board.Columns, config.SpecialLength); column++) Board[new BoardPosition(0, column)] = GemType.Physical; // 아래 줄에 이어 볼 수 있는 물리 보석 배치
+            } // 최소 연결과 강화 경로 배치 끝
             refillRandom = new System.Random(unchecked(Seed * 31 + 7)); // 같은 시드 = 같은 보충 순서
             boardSkillRandom = new System.Random(unchecked(Seed * 37 + 13)); // 같은 보드 시드의 스킬 변환 재현
             enemyBoardRandom = new System.Random(unchecked(Seed * 41 + 19)); // 적 효과가 일반 보석 보충 난수에 영향을 주지 않도록 분리
@@ -267,7 +272,7 @@ namespace ProjectP.Gameplay.Puzzle
 
             if (outsideBoard || !path.TryConfirm(out var confirmed, allowSingleRainbow)) // 경계 안 확정과 무지개 클릭 검증
             { // 미완성 경로 취소 시작
-                CancelConnection(); // 보석과 턴을 유지하는 전체 경로 취소
+                CancelConnection(playerRequested: outsideBoard); // 보드 밖 놓기만 실제 취소 조작으로 구분
                 return; // 취소된 입력의 이후 처리 생략
             } // 미완성 경로 취소 끝
 
@@ -297,13 +302,14 @@ namespace ProjectP.Gameplay.Puzzle
         } // 턴 넘기기 끝
 
         /// <summary>우클릭·ESC 취소. 기획서 5.3 — 턴은 유지된다.</summary>
-        public void CancelConnection()
-        {
-            if (path == null || !path.IsActive) return;
+        public void CancelConnection(bool playerRequested = false) // 입력 또는 전투 상태가 바뀔 때 경로 취소
+        { // 경로 취소 시작
+            if (path == null || !path.IsActive) return; // 취소할 경로가 없으면 이벤트 생략
 
-            path.Cancel();
-            ConnectionCanceled?.Invoke();
-        }
+            path.Cancel(); // 선택한 경로 초기화
+            if (playerRequested) ConnectionCanceledByPlayer?.Invoke(); // 보드 밖, Esc 또는 우클릭으로 취소했음을 기록
+            ConnectionCanceled?.Invoke(); // 기존 경로 피드백과 UI 초기화
+        } // 경로 취소 끝
 
         /// <summary>
         /// 사용한 보석의 효과를 연결 순서대로 계산해 알린다(기획서 5.5). 보석이 사라지기 전에 종류를 읽어야 한다.

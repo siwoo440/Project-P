@@ -40,9 +40,13 @@ namespace ProjectP.MainHub // 메인 허브 화면 영역
         [SerializeField] private Image[] partyPortraits; // 메인과 패시브 세 자리의 초상화
         [SerializeField] private TMP_Text[] partyLabels; // 실제 파티 캐릭터의 역할과 레벨
         [SerializeField] private StageSelectPanel stageSelection; // 정식 선택 화면과 프로토타입 바로 가기
+        [SerializeField] private FirstPlayCoach firstPlayCoach; // 우주선에서 시작하는 리아의 조작 안내
+        private MainHubPanel activePanel; // 첫 플레이 안내에서 확인할 실제 허브 메뉴
+        private RectTransform[] firstPlayParty; // 첫 인사에서 차례로 보여 줄 편성 카드
 
         private void Start() // 허브의 실제 플레이 시작 조작 연결
         { // 허브 조작 초기화 시작
+            firstPlayParty = partyPortraits?.Select(portrait => (RectTransform)portrait.transform.parent.parent).ToArray(); // 초상에서 메인·패시브 실제 카드 위치 조회
             startPrototype.onClick.AddListener(OpenPrototype); // 같은 입장 확인 경로로 프로토타입 선택
             returnTitle.onClick.AddListener(() => GameServices.Scenes.Load(SceneNames.Title)); // 공통 SceneFlow로 타이틀 이동
             settingsButton.onClick.AddListener(settings.Open); // 공통 볼륨 설정 열기
@@ -59,6 +63,8 @@ namespace ProjectP.MainHub // 메인 허브 화면 영역
 
         public void ShowPanel(MainHubPanel panel) // 같은 허브에서 현재 내비게이션과 표시 화면 변경
         { // 허브 패널 전환 시작
+            activePanel = panel; // 현재 화면의 실제 조작 대상을 추적
+            if (panel == MainHubPanel.Growth && FirstPlayProgress.Has(FirstPlayStep.Settlement)) FirstPlayProgress.Record(FirstPlayStep.Growth); // 첫 정산 이후 성장 화면을 열었을 때만 완료
             var selected = (int)panel; // 활성화할 메뉴 순번
             for (var i = 0; i < panels.Length; i++) // 다섯 패널과 왼쪽 메뉴 표시 갱신
             { // 개별 패널 표시 시작
@@ -67,6 +73,36 @@ namespace ProjectP.MainHub // 메인 허브 화면 영역
             } // 개별 패널 표시 끝
             RefreshProgress(); // 실제 영구 성장과 스테이지 진행도 갱신
         } // 허브 패널 전환 끝
+
+        private void LateUpdate() // 화면 전환과 목록 배치 이후 리아의 현재 안내 표시
+        { // 허브 안내 갱신 시작
+            if (firstPlayCoach == null) return; // 기존 씬에서 안내 연결이 없을 때의 호환 처리
+            firstPlayCoach.OfferResume(); // 건너뛴 안내를 열 수 있는 허브 진입점 갱신
+            if (!firstPlayCoach.CanShow || settings.gameObject.activeSelf || GameServices.Scenes.IsLoading) // 모달 또는 씬 전환 중에는 안내 숨김
+            { // 안내 표시 중단 시작
+                firstPlayCoach.Hide(); // 기존 안내 강조 제거
+                return; // 더 이상 대상 버튼을 찾지 않고 종료
+            } // 안내 표시 중단 끝
+            if (activePanel == MainHubPanel.Home && !FirstPlayProgress.Has(FirstPlayStep.Welcome) && !FirstPlayProgress.Has(FirstPlayStep.Enter)) // 첫 입장 이전에만 우주선 첫 인사 표시
+            { // 첫 인사 표시 시작
+                firstPlayCoach.Show(FirstPlayLesson.Welcome, tour: firstPlayParty); // 메인과 패시브를 소개하며 첫 인사 표시
+                return; // 다음 조작 안내는 인사가 끝난 뒤 표시
+            } // 첫 인사 표시 끝
+            if (!FirstPlayProgress.Has(FirstPlayStep.Enter)) // 첫 Gameplay 입장 전의 조작 안내
+            { // 행성과 스테이지 선택 안내 시작
+                var selecting = activePanel == MainHubPanel.Stages; // 정식 행성 또는 스테이지 목록의 활성 여부
+                var target = selecting ? stageSelection.FirstPlayTarget : activePanel == MainHubPanel.Home ? selectStage : navigation[(int)MainHubPanel.Stages]; // 실제로 누를 화면상의 다음 버튼
+                var lesson = selecting && !stageSelection.IsPlanetGateway ? FirstPlayLesson.Enter : FirstPlayLesson.Planet; // 행성 선택과 편성 확인 문구 구분
+                firstPlayCoach.Show(lesson, target == null ? null : (RectTransform)target.transform, context: selecting ? stageSelection.FirstPlayContext : null); // 목록·상세·편성 확인 위치를 화면에 맞춰 소개
+                return; // 정산 이후 안내와 겹치지 않도록 종료
+            } // 행성과 스테이지 선택 안내 끝
+            if (FirstPlayProgress.Has(FirstPlayStep.Settlement) && !FirstPlayProgress.Has(FirstPlayStep.Growth)) // 정산한 뒤 허브로 돌아온 첫 성장 안내
+            { // 성장 안내 시작
+                firstPlayCoach.Show(FirstPlayLesson.Growth, (RectTransform)navigation[(int)MainHubPanel.Growth].transform); // 성장 메뉴의 현재 실제 위치
+                return; // 성장 탭 조작을 맡기고 다음 프레임까지 대기
+            } // 성장 안내 끝
+            firstPlayCoach.Hide(); // 아직 안내할 정산 단계가 없는 허브에서 말풍선 숨김
+        } // 허브 안내 갱신 끝
 
         internal void RefreshProgress() // 완료한 스테이지와 영구 재화 표시
         { // 프로필과 진행 안내 시작

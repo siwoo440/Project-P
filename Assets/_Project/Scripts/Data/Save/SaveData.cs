@@ -34,6 +34,9 @@ namespace ProjectP.Data
 
         public int currentChapter;
         public TutorialAction tutorialActions; // 프로필에 저장한 첫 스테이지 완료 조작
+        public bool firstPlayGuide; // 새 게임에서 시작한 우주선 조작 안내
+        public bool firstPlayGuideHidden; // 조작 안내 건너뛰기 상태
+        public FirstPlayStep firstPlaySteps; // 실제로 성공한 첫 플레이 단계
         public List<string> hubPartyIds = new List<string>(); // 마지막 확정 편성의 메인과 순서가 있는 패시브 세 명
 
         // --- 이어하기용 스냅샷 ---

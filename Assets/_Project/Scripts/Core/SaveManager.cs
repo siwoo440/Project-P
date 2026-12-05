@@ -69,9 +69,9 @@ namespace ProjectP.Core // 게임 공통 저장 서비스
 
         public void SaveSettings() => WriteAtomic(settingsPath, JsonUtility.ToJson(Settings, true)); // 진행과 독립된 옵션 저장
 
-        public void CreateNewSave() // 시작 캐릭터의 새 게임 저장
+        public void CreateNewSave(bool guide = false) // 시작 캐릭터와 첫 플레이 안내를 담은 새 저장
         { // 신규 진행 저장 시작
-            var fresh = new SaveData(); // 확정 전 초기 진행 후보 생성
+            var fresh = new SaveData { firstPlayGuide = guide }; // 새 게임이 요청한 튜토리얼 설정
             CharacterRoster.AddStartingCharacters(fresh, characters); // 시작 보유 캐릭터와 기본 스킬 등록
             Commit(fresh); // 정상 파일이 만들어진 뒤 실제 진행 반영
         } // 신규 진행 저장 끝

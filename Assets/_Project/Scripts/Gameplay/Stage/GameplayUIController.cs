@@ -20,6 +20,7 @@ namespace ProjectP.Gameplay.Stage // Gameplay 공통 화면 영역
         [SerializeField] private GameplayMinimapView minimap; // 현재 위치와 방문 기록만 그리는 미니맵
         [SerializeField] private HudNumberView turnNumber; // 상단 중앙의 전투 턴 숫자 패널
         [SerializeField] private FeverGaugeView combatFever; // 보드 오른쪽의 세로 피버 패널
+        [SerializeField] private RectTransform actionPoints; // 턴 넘기기 전에 읽을 행동력 탭
         [SerializeField] private TMP_Text debugInfo; // F5로 열어 보는 스테이지와 전투 정보
         [SerializeField] private TMP_Text saveWarning; // 자동 저장 실패 때만 표시하는 공통 안내
         [SerializeField] private TMP_Text health; // 좌하단 메인 캐릭터와 체력
@@ -82,6 +83,7 @@ namespace ProjectP.Gameplay.Stage // Gameplay 공통 화면 영역
             var database = GameServices.Data.Database; // 방에 지정된 적과 파티 스킬 원본
             battleManager = new BattleManager(puzzle, database, autoEnemyPhase: true); // 플레이어 보드 처리 후 실제 적을 자동 실행
             battleManager.Changed += OnBattleChanged; // 전투 HUD와 결과 전환 연결
+            battleManager.GemEffectApplied += tutorial.RecordAppliedGem; // 실제 HP·행동 카운트에 적용된 속성 학습 연결
             puzzle.TurnStateChanged += RefreshBoardLock; // 퍼즐의 입력 가능 여부가 바뀔 때 회색 안내 갱신
             BindRainbowSkills(); // 무지개 보석 창과 기술 선택 입력 연결
             var session = GameServices.Game.TakePendingSession(); // MainHub가 넘긴 세션을 한 번만 수신
@@ -110,7 +112,10 @@ namespace ProjectP.Gameplay.Stage // Gameplay 공통 화면 영역
             missingReturn.onClick.AddListener(ReturnToMainHub); // 진입 정보가 없을 경우 허브로 돌아가기
             settingsButton.onClick.AddListener(settings.Open); // 공통 볼륨 설정 패널 표시
             battlePass.onClick.AddListener(() => battleManager.TryAdvance()); // 열린 플레이어 턴을 실제로 넘기기
-            shopLeave.onClick.AddListener(() => Stage?.TryLeaveShop()); // 상점에서 탐험으로 돌아가기
+            shopLeave.onClick.AddListener(() => // 상점에서 실제로 나간 뒤 첫 상점 완료
+            { // 상점 이용 기록 시작
+                if (Stage?.TryLeaveShop() == true) FirstPlayProgress.Record(FirstPlayStep.Shop); // 구매 여부와 무관한 실제 상점 이용
+            }); // 상점 이용 기록 끝
             shopRefresh.onClick.AddListener(() => ChangeShop(null)); // 방당 한 번의 진열 갱신
             for (var index = 0; index < shopOffers.Length; index++) // 실제 상품 버튼마다 거래 연결
             { // 구매 버튼 연결 시작
@@ -149,6 +154,41 @@ namespace ProjectP.Gameplay.Stage // Gameplay 공통 화면 영역
             } // 연결 방 이동 버튼 등록 끝
         } // Gameplay 씬 초기화 끝
 
+        private void LateUpdate() // 화면 갱신을 마친 뒤 첫 플레이 안내와 실제 버튼 위치 맞춤
+        { // 현재 게임 상태 안내 시작
+            if (Stage == null || !tutorial.CanShowFirstPlay || settings.gameObject.activeSelf || rainbowSkillsPanel?.activeSelf == true || GameServices.Scenes.IsLoading) // 다른 창과 씬 전환 중에는 안내 잠시 숨김
+            { // 새 안내를 표시하지 않는 상태 처리 시작
+                tutorial.HideFirstPlay(); // 이전에 열었던 손과 대사 제거
+                return; // 이 프레임의 안내를 갱신하지 않음
+            } // 새 안내를 표시하지 않는 상태 처리 끝
+            var state = Stage.State; // 현재 스테이지의 실제 표시 화면
+            if (state == GameplayStateType.Exploration && !FirstPlayProgress.Has(FirstPlayStep.Move)) tutorial.ShowFirstPlay(FirstPlayLesson.Move, FirstPlayMoveButton(), (RectTransform)minimap.transform.parent); // 이동 화살표와 오른쪽 위 미니맵 안내
+            else if (state == GameplayStateType.Shop && !FirstPlayProgress.Has(FirstPlayStep.Shop)) tutorial.ShowFirstPlay(FirstPlayLesson.Shop, shopLeave, runCurrency.rectTransform); // 구매를 강제하지 않는 골드와 상점 설명
+            else if (state == GameplayStateType.Reward && !FirstPlayProgress.Has(FirstPlayStep.Victory)) tutorial.ShowFirstPlay(FirstPlayLesson.Victory, continueReward, rewardInfo.rectTransform); // 실제 지급을 확인하는 첫 보상 버튼
+            else if (state == GameplayStateType.Cleared && !FirstPlayProgress.Has(FirstPlayStep.Growth)) tutorial.ShowFirstPlay(FirstPlayLesson.Settlement, clearedReturn, clearInfo.rectTransform); // 정산 결과 확인과 허브 복귀 안내
+            else if (StageManager.IsCombatState(state) && battleManager.Encounter != null) // 실제 조우가 열린 전투에서만 보석 안내 진행
+            { // 전투 안내 대상 선택 시작
+                var active = battleManager.Encounter; // 현재 선택된 적과 메인 체력 원본
+                var target = active.TargetIndex >= 0 ? enemies[active.TargetIndex] : null; // 이미 처치된 카드 대신 현재 생존 대상
+                var skill = Array.Find(skills, button => button.isActiveAndEnabled && button.interactable); // 실제로 사용할 수 있는 대표 스킬
+                tutorial.ShowBattleGuide(target, target?.FirstPlayIntent, battlePass, actionPoints, skill, combatFever, rainbowSkillsOpen, active.PlayerHp < active.PlayerMaxHp); // 플레이어 턴과 회복 가능 여부에 맞춘 시범
+            } // 전투 안내 대상 선택 끝
+            else tutorial.HideFirstPlay(); // 이벤트·패배나 이미 완료한 탐색에서 안내 숨김
+        } // 현재 게임 상태 안내 끝
+
+        private Button FirstPlayMoveButton() // 처음 선택할 실제 이동 방향을 정함
+        { // 이동 시범 방향 확인 시작
+            Button fallback = null; // 전투 방으로 바로 이어지지 않을 때의 첫 연결
+            for (var index = 0; index < roomButtons.Length; index++) // 화면에 보이는 실제 네 방향 검사
+            { // 연결된 방의 시범 대상 판단 시작
+                var next = ConnectedRoom(index); // 현재 방향에서 실제로 갈 수 있는 방
+                if (next == null) continue; // 연결되지 않은 이동 버튼 제외
+                fallback ??= roomButtons[index]; // 실제 연결에서 중립적인 첫 방향 기록
+                if (next.IsBattle) return roomButtons[index]; // 첫 실습에서 바로 갈 수 있는 전투 방을 추천
+            } // 연결된 방의 시범 대상 판단 끝
+            return fallback; // 먼저 다른 방을 만나도 실제 탐색 유지
+        } // 이동 시범 방향 확인 끝
+
         private void Update() // 프레임에서 한 번 들어온 디버그 단축키 처리
         { // 개발자 창 토글 시작
             if (debugInfo == null || Keyboard.current?.f5Key.wasPressedThisFrame != true) return; // F5를 누른 순간만 창 전환
@@ -164,6 +204,7 @@ namespace ProjectP.Gameplay.Stage // Gameplay 공통 화면 영역
             if (battleManager != null) // Boot를 거쳐 실제 전투 시스템을 시작했는지 확인
             { // 전투 콜백 구독 해제 시작
                 battleManager.Changed -= OnBattleChanged; // 전투 HUD 콜백 해제
+                battleManager.GemEffectApplied -= tutorial.RecordAppliedGem; // 실제 보석 효과 기록의 이벤트 해제
                 battleManager.Dispose(); // 파괴된 씬의 보드 입력 구독 정리
             } // 전투 콜백 구독 해제 끝
         } // 씬 종료 처리 끝
@@ -225,7 +266,8 @@ namespace ProjectP.Gameplay.Stage // Gameplay 공통 화면 영역
             } // 현재 조우를 열 수 없는 경우 끝
             battleError.text = ""; // 새 전투 준비 성공 후 오류 표시 해제
             activeEnemies = entries; // HUD와 전투에 같은 적 순서 사용
-            battleManager.StartBattle(Stage.Session.party, entries, Stage.CurrentBattle.entryPlayerHp, seed, Stage.Session.tempBuffs); // 기록한 체력·보드·효과로 조우 시작
+            var practice = FirstPlayProgress.ShowAutomatically && !FirstPlayProgress.Has(FirstPlayStep.Connect); // 첫 연결 실습에만 이어지는 초기 경로 보장
+            battleManager.StartBattle(Stage.Session.party, entries, Stage.CurrentBattle.entryPlayerHp, seed, Stage.Session.tempBuffs, practice); // 기록한 체력과 보드 난수로 첫 실습 또는 정상 조우 시작
         } // 전투 방 준비 끝
 
         private void OnBattleChanged() // 실제 턴·적 상태 표시와 종료 처리
@@ -377,19 +419,26 @@ namespace ProjectP.Gameplay.Stage // Gameplay 공통 화면 영역
             if (Stage == null) return; // 세션 없는 상태에서 보상 조작 차단
             if (Stage.CanBeginCoreStory) // 아직 회복하지 않은 챕터 핵심
             { // 핵심 회복 후속 장면 시작
-                CommitInteraction(() => Stage.TryBeginCoreStory(GameServices.Save.SaveCheckpoint)); // 마지막 방에서 스토리와 페이지 저장
+                CommitInteraction(() => // 마지막 방의 실제 스토리 전환과 보상 확인
+                { // 핵심 스토리 진입 완료 검사
+                    if (!Stage.TryBeginCoreStory(GameServices.Save.SaveCheckpoint)) return false; // 스토리 시작이나 저장이 실패한 경우 기록 생략
+                    FirstPlayProgress.Record(FirstPlayStep.Victory); // 실제 보상 화면 확인
+                    return true; // 정상 후속 대사로 전환 완료
+                }); // 핵심 스토리 진입 완료 검사 끝
                 return; // 회복 장면을 마친 뒤 정산
             } // 핵심 회복 후속 장면 끝
             if (!Stage.CanCompleteStage) // 이 조우가 스테이지 완료 조건을 충족하지 않은 경우
             { // 탐험 재개 시작
-                Stage.TryContinueExploration(); // 현재 결과를 유지하고 연결 방향 다시 표시
+                if (Stage.TryContinueExploration()) FirstPlayProgress.Record(FirstPlayStep.Victory); // 실제 방 보상 확인과 연결 방향 복귀 후 기록
                 return; // 정산 호출 생략
             } // 탐험 재개 끝
 
             try // 정산 보상과 첫 클리어 기록을 한 번에 저장
             { // 영구 보상 저장 시작
                 var save = GameServices.Save; // 전역 저장 데이터의 실제 서비스
-                if (!Stage.TrySettleStage(save.CopyForUpdate(), save.Commit)) rewardInfo.text = "정산할 편성 정보를 확인하세요."; // 새 저장 후보를 확정한 뒤 결과 표시
+                var candidate = save.CopyForUpdate(); // 보상과 첫 플레이 정산을 같은 저장에 기록
+                if (FirstPlayProgress.Enabled) candidate.firstPlaySteps |= FirstPlayStep.Victory | FirstPlayStep.Settlement; // 정산 성공 시 실제 완료 상태 반영
+                if (!Stage.TrySettleStage(candidate, save.Commit)) rewardInfo.text = "정산할 편성 정보를 확인하세요."; // 새 저장 후보를 확정한 뒤 결과 표시
             } // 영구 보상 저장 끝
             catch (Exception failure) // 저장하지 못한 경우 세션을 보상 화면에 유지
             { // 저장 실패 표시 시작

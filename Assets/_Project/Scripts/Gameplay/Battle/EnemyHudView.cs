@@ -13,6 +13,7 @@ namespace ProjectP.Gameplay.Battle // 적 전투 HUD 영역
         [SerializeField] private TMP_Text hpLabel; // 현재·최대 체력
         [SerializeField] private RectTransform hpFill; // 체력 게이지 채움
         [SerializeField] private TMP_Text countLabel; // 남은 행동 카운트
+        internal RectTransform FirstPlayIntent => countLabel?.rectTransform; // 첫 전투 시범에서 가리킬 남은 행동 턴
         [SerializeField] private RectTransform actionFill; // 행동 게이지 채움
         [SerializeField] private Image actionIcon; // 다음 행동 아이콘
         [SerializeField] private TMP_Text actionLabel; // 다음 행동 이름

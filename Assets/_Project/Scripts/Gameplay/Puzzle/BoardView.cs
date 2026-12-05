@@ -100,6 +100,8 @@ namespace ProjectP.Gameplay.Puzzle
             return new Vector2(x, y);
         }
 
+        internal Vector3 WorldCellCenter(BoardPosition position) => cellRoot.TransformPoint(GetCellCenter(position)); // 보석 시범이 따라갈 실제 화면 중심
+
         /// <summary>경로에 든 칸만 강조한다. 나머지는 원래대로 돌린다.</summary>
         public void SetSelection(IReadOnlyList<BoardPosition> positions)
         {

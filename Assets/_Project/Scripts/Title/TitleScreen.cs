@@ -55,7 +55,7 @@ namespace ProjectP.Title
             SetButtonsInteractable(false);
             try
             {
-                GameServices.Save.CreateNewSave();
+                GameServices.Save.CreateNewSave(guide: true); // 타이틀의 새 게임에서 우주선 안내 활성화
             }
             catch (Exception e)
             {

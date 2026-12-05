@@ -40,8 +40,9 @@ namespace ProjectP.Gameplay.Battle // 퍼즐과 전투 상태를 연결하는 �
         public bool CanSelectRainbowSkills => !puzzle.IsResolving && (Encounter == null // 탐험에서 스킬 선택 허용
             || Encounter.Turns.Phase == BattleTurnPhase.PlayerInput && puzzle.CanAct && puzzle.Connection.Count == 0); // 경로 입력 전 플레이어 턴 확인
         public event Action Changed; // 전투의 입력·턴 상태가 바뀌었음을 화면에 알림
+        public event Action<GemEffectKind> GemEffectApplied; // 실제 전투에 적용된 보석 속성 알림
 
-        public void StartBattle(PartySnapshot formation, IReadOnlyList<EnemyData> enemies, decimal? initialHp = null, int? seed = null, IReadOnlyList<TempBuff> buffs = null) // 새 전투의 편성·보드·임시 효과
+        public void StartBattle(PartySnapshot formation, IReadOnlyList<EnemyData> enemies, decimal? initialHp = null, int? seed = null, IReadOnlyList<TempBuff> buffs = null, bool practice = false) // 새 전투 편성과 첫 연습 보드 설정
         { // 새 전투 준비 시작
             if (puzzle.IsResolving) throw new InvalidOperationException("보드 정리가 끝난 뒤 전투를 시작할 수 있습니다."); // 진행 중인 낙하 보호
             if (enemies == null || enemies.Count < 1 || enemies.Count > BattleEncounter.MaxEnemyCount) throw new ArgumentOutOfRangeException(nameof(enemies)); // 지원하는 1~5명 전투 범위
@@ -55,7 +56,7 @@ namespace ProjectP.Gameplay.Battle // 퍼즐과 전투 상태를 연결하는 �
             pendingEnemies = seeds; // 새 보드 생성 후 사용할 적 배치
             pendingSeed = nextSeed; // 보드 초기화 전에 선택한 난수
             openingBuffs = buffs; // 입장 체크포인트의 임시 강화 보존
-            puzzle.Regenerate(nextSeed); // 준비된 퍼즐은 즉시 새 보드 생성
+            puzzle.Regenerate(nextSeed, practice); // 실제 조우의 시드와 첫 시범 경로 적용
         } // 새 전투 준비 끝
 
         public void StopBattle() // 개발 예고 보기 또는 다른 화면으로 전환
@@ -199,7 +200,7 @@ namespace ProjectP.Gameplay.Battle // 퍼즐과 전투 상태를 연결하는 �
             var active = Encounter; // 순차 피해를 받을 실제 조우
             var beforeHp = 0m; // 보석 효과 전 생존 적들의 총 체력
             for (var index = 0; index < active.EnemyCount; index++) beforeHp += active.EnemyHp(index); // 대상 전환을 포함하는 전체 피해 비교
-            active.ApplyGemEffects(summary); // 실제 피해와 회복, 지연 처리
+            active.ApplyGemEffects(summary, GemEffectApplied); // 실제 피해와 회복, 지연의 적용 결과 전달
             var afterHp = 0m; // 보석 효과를 전달한 뒤 전체 체력
             for (var index = 0; index < active.EnemyCount; index++) afterHp += active.EnemyHp(index); // 보석 처리 뒤 남아 있는 적 체력
             if (afterHp < beforeHp) GameServices.Audio?.PlayCue(GameSound.Attack); // 적이 실제 피해를 받은 경로 확정의 공격음

@@ -62,6 +62,7 @@ namespace ProjectP.EditorTools // 정식 Gameplay 씬 조립 영역
             ApplyDriveBoardFrame(boardCard); // 보석판을 감싸는 Drive 프레임 연결
             var boardLockHint = BuildBoardLock(ui, boardCard); // 입력이 잠겼을 때 보드 위에 뜨는 상황 안내
             PuzzleTestBuilder.BuildActionPointTab(ui, boardCard, puzzle, boardCard.rect.yMax, scale: 0.72f); // 퍼즐판 위쪽 테두리 가운데 행동력 배치
+            var actionPoints = (RectTransform)boardCard.Find("ActionPoints"); // 튜토리얼에서 소개할 실제 행동력 위치
             var combatFever = BuildCombatFever(ui, boardCard, puzzle, feverEdge); // 퍼즐판과 스킬 슬롯 사이의 세로 피버
             var (health, mainPortrait, mainHealthFill) = BuildMainStatus(ui, root.transform); // 메인 초상화, 체력 및 보호막 배치
             var (skills, skillPortraits, skillIcons) = BuildSkillSlots(ui, root.transform); // 오른쪽의 초상화와 아이콘이 있는 네 대표 스킬
@@ -131,6 +132,8 @@ namespace ProjectP.EditorTools // 정식 Gameplay 씬 조립 영역
             UIFactory.Wire(board, ("cancelOverlay", PuzzleTestBuilder.BuildCancelOverlay(ui, root.transform))); // 공통 보드 외부 취소 표시
             var controller = root.AddComponent<GameplayUIController>(); // 세션 수신과 패널 전환 연결
             BuildRainbowSkills(ui, root.transform, controller); // 보드와 전투 HUD 위에 무지개 기술 창 배치
+            var coach = FirstPlayCoachBuilder.Build(ui, (RectTransform)root.transform); // 실제 게임 상태와 조작 위치를 설명할 리아 안내
+            UIFactory.Wire(tutorial, ("coach", coach), ("guideBoard", board.GetComponent<BoardView>())); // 첫 플레이와 보석 위치를 기존 진행 안내에 연결
             var optionsPanel = TitleUIBuilder.BuildSettingsPanel(ui, root.transform); // 공통 설정 창을 모달 위쪽에 배치
             UIFactory.Wire(controller, ("turnNumber", turnNumber), ("combatFever", combatFever), ("runCurrencyValue", currencyValue)); // 전투 턴과 피버·재화 수치 연결
             UIFactory.Wire(controller, ("battleBackground", battleBackground)); // 스테이지 정의를 전투 배경에 표시
@@ -140,7 +143,7 @@ namespace ProjectP.EditorTools // 정식 Gameplay 씬 조립 영역
                 ("runCurrency", runCurrency), ("rewardInfo", rewardInfo), ("clearInfo", clearInfo), // 재화와 실제 전투·클리어 지급 내역 연결
                 ("continueReward", rewardContinue), ("retry", retry), ("clearedReturn", clearedReturn), ("missingReturn", missingReturn), // 상태 패널 조작 연결
                 ("settingsButton", options), ("settings", optionsPanel)); // 기존 설정 패널 연결
-            UIFactory.Wire(controller, ("tutorial", tutorial)); // 실제 입력 결과를 안내에 전달
+            UIFactory.Wire(controller, ("tutorial", tutorial), ("actionPoints", actionPoints)); // 실제 입력 결과와 행동력 위치를 안내에 전달
             UIFactory.Wire(controller, ("mainPortrait", mainPortrait), ("mainHealthFill", mainHealthFill), // 왼쪽 캐릭터 초상화와 체력 막대
                 ("swordIcon", LoadHudIcon("sword")), ("arcaneIcon", LoadHudIcon("arcane")), // 물리와 마법 스킬의 아이콘
                 ("shieldIcon", LoadHudIcon("shield")), ("crystalsIcon", LoadHudIcon("crystals"))); // 보호막과 보드 조작 아이콘

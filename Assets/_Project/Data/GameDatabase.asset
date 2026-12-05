@@ -148,6 +148,74 @@ MonoBehaviour:
     text: "\uAEBC\uC9D0"
   - key: OPTIONS_CLOSE
     text: "\uB2EB\uAE30"
+  - key: FIRST_PLAY_WELCOME_TITLE
+    text: "첫 인사"
+  - key: FIRST_PLAY_WELCOME_BODY
+    text: "탐사선에 온 걸 환영해요. 메인 한 명이 전투를 이끌고 세 동료가 지원해요."
+  - key: FIRST_PLAY_PLANET_TITLE
+    text: "행성 탐색"
+  - key: FIRST_PLAY_PLANET_BODY
+    text: "행성 탐색에서 첫 목적지를 골라요. 행성마다 열 개의 스테이지가 있어요."
+  - key: FIRST_PLAY_ENTER_TITLE
+    text: "스테이지 입장"
+  - key: FIRST_PLAY_ENTER_BODY
+    text: "스테이지를 고르고 권장 레벨과 보상을 확인해요. 함께 갈 편성을 살핀 뒤 입장하세요."
+  - key: FIRST_PLAY_MOVE_TITLE
+    text: "방 이동"
+  - key: FIRST_PLAY_MOVE_BODY
+    text: "화살표를 눌러 연결된 방으로 이동해요. 오른쪽 위 미니맵에서 현재 위치와 방문한 방을 확인하세요."
+  - key: FIRST_PLAY_TARGET_TITLE
+    text: "공격 대상"
+  - key: FIRST_PLAY_TARGET_BODY
+    text: "적을 눌러 공격 대상을 고르세요. 적 위 아이콘은 다음 행동을, 숫자는 그 행동까지 남은 턴을 보여줘요."
+  - key: FIRST_PLAY_CONNECT_TITLE
+    text: "보석 연결"
+  - key: FIRST_PLAY_CONNECT_BODY
+    text: "옆이나 대각선에 있는 보석을 두 개 이상 이어요. 빨간 보석 두 개를 이어 판 안에서 놓아 보세요."
+  - key: FIRST_PLAY_CORRECT_TITLE
+    text: "되돌리기와 취소"
+  - key: FIRST_PLAY_CORRECT_BODY
+    text: "놓기 전에 이전 보석으로 돌아가면 경로가 줄어요. 다시 연결을 잡고 판 밖에서 놓거나 Esc를 누르면 취소할 수 있어요."
+  - key: FIRST_PLAY_PASS_TITLE
+    text: "행동력과 턴"
+  - key: FIRST_PLAY_PASS_BODY
+    text: "행동력은 이을 수 있는 보석 수예요. 이어 갈 경로가 없다면 턴 넘기기를 누르세요. 적의 행동까지 남은 턴도 줄어요."
+  - key: FIRST_PLAY_GEMS_TITLE
+    text: "보석 속성"
+  - key: FIRST_PLAY_GEMS_BODY
+    text: "빨강은 물리 피해, 파랑은 마법 피해, 초록은 체력 회복이에요. 보라는 적 행동을 늦추고, 균형 보석은 다음 턴 행동력을 늘려줘요."
+  - key: FIRST_PLAY_SKILL_TITLE
+    text: "대표 스킬"
+  - key: FIRST_PLAY_SKILL_BODY
+    text: "오른쪽에서 사용 가능한 대표 스킬을 눌러 보세요. 각 캐릭터가 맡은 공격, 보호막, 보석 생성 효과를 확인할 수 있어요."
+  - key: FIRST_PLAY_COMBO_TITLE
+    text: "콤보와 강화"
+  - key: FIRST_PLAY_COMBO_BODY
+    text: "같은 속성 네 개를 연속으로 이으면 콤보가 발동해요. 다섯 개나 여섯 개를 이으면 보충 후 강화 보석이 남아요."
+  - key: FIRST_PLAY_RAINBOW_TITLE
+    text: "무지개 보석"
+  - key: FIRST_PLAY_RAINBOW_BODY
+    text: "같은 속성 일곱 개를 이으면 무지개 보석이 생겨요. 내 턴에 한 개를 누르면 클릭 스킬, 세 개를 이으면 필살기를 써요."
+  - key: FIRST_PLAY_FEVER_TITLE
+    text: "피버"
+  - key: FIRST_PLAY_FEVER_BODY
+    text: "오른쪽 피버 바를 채우면 다음 플레이어 턴에 피버가 시작돼요. 행동력과 보석 효과가 올라가니 일곱 개 연결에 활용해 보세요."
+  - key: FIRST_PLAY_VICTORY_TITLE
+    text: "첫 승리 보상"
+  - key: FIRST_PLAY_VICTORY_BODY
+    text: "승리 보상을 확인하고 연결된 다음 방으로 가세요. 다시 나타난 적을 쓰러뜨리면 첫 보상의 절반을 받아요."
+  - key: FIRST_PLAY_SHOP_TITLE
+    text: "상점"
+  - key: FIRST_PLAY_SHOP_BODY
+    text: "골드가 없어도 상점에 들어갈 수 있어요. 물품과 가격을 살펴보고 출구를 눌러 다른 방으로 이동하세요."
+  - key: FIRST_PLAY_SETTLEMENT_TITLE
+    text: "스테이지 정산"
+  - key: FIRST_PLAY_SETTLEMENT_BODY
+    text: "스테이지 정산에서 지급된 경험치와 성장 재화를 확인하고 우주선으로 돌아가요."
+  - key: FIRST_PLAY_GROWTH_TITLE
+    text: "캐릭터 성장"
+  - key: FIRST_PLAY_GROWTH_BODY
+    text: "성장 창에서 캐릭터를 골라요. 성장에 필요한 재화와 경험치를 확인해 다음 탐사를 준비하세요."
   - key: OPTIONS_SAVE_FAILED
     text: "\uC124\uC815\uC744 \uC800\uC7A5\uD558\uC9C0 \uBABB\uD588\uC2B5\uB2C8\uB2E4.
       \uB2E4\uC2DC \uC2DC\uB3C4\uD558\uC138\uC694."

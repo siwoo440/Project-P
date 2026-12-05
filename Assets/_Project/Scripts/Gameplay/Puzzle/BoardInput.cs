@@ -96,7 +96,7 @@ namespace ProjectP.Gameplay.Puzzle
             var escapePressed = Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame;
             if (!rightClicked && !escapePressed) return;
 
-            CancelDrag();
+            CancelDrag(playerRequested: true); // 설정에서 허용한 명시적인 취소 입력
         }
 
         private void OnDisable()
@@ -104,12 +104,12 @@ namespace ProjectP.Gameplay.Puzzle
             if (dragging) CancelDrag();
         }
 
-        private void CancelDrag()
-        {
-            dragging = false;
-            ShowCancelState(false);
-            puzzle.CancelConnection();
-        }
+        private void CancelDrag(bool playerRequested = false) // 키 입력 또는 화면 전환으로 드래그 정리
+        { // 드래그 취소 시작
+            dragging = false; // 현재 마우스 드래그 상태 초기화
+            ShowCancelState(false); // 화면의 보드 밖 표시 숨김
+            puzzle.CancelConnection(playerRequested); // 키 입력 때만 첫 플레이 조작 완료로 전달
+        } // 드래그 취소 끝
 
         private void ShowCancelState(bool visible)
         {

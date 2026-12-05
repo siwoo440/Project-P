@@ -43,6 +43,25 @@ namespace ProjectP.MainHub // 메인 허브의 스테이지 선택 화면
         private StageData selected; // 입장을 검토하는 스테이지
         private int chapterIndex; // 표시 중인 챕터 위치
         private bool reviewing; // 최종 입장 전 편성 확인 여부
+        internal bool IsPlanetGateway => planetGateway != null && planetGateway.activeInHierarchy; // 행성 지도인지 스테이지 목록인지 구분
+        internal RectTransform FirstPlayContext => IsPlanetGateway || selected == null ? null : reviewing ? partyReview.rectTransform : stageDetails.rectTransform; // 스테이지 상세나 확인할 최종 편성 정보
+
+        internal Button FirstPlayTarget // 현재 화면에서 실제로 누를 수 있는 추천 버튼
+        { // 안내 대상 찾기 시작
+            get // 행성·목록·편성 확인 화면의 다음 조작 조회
+            { // 현재 목록 위치 확인 시작
+                if (IsPlanetGateway) return planetChoices.FirstOrDefault(button => button.isActiveAndEnabled && button.interactable) ?? campaign; // 신록부터 표시하는 기존 행성 배열
+                if (reviewing) return enter.interactable ? enter : cancel; // 실제 편성 조건에 따른 입장 또는 복귀 버튼
+                if (selected != null && review.interactable) return review; // 선택한 스테이지의 편성 확인 버튼
+                var save = GameServices.Save.Data; // 실제 도전 가능 여부를 판단할 진행 기록
+                for (var index = 0; index < visibleStages.Count; index++) // 각 목록 행의 실제 스테이지 조회
+                { // 첫 입장 대상 탐색 시작
+                    var button = stageButtons[index]; // 이 스테이지와 연결된 화면 버튼
+                    if (button.isActiveAndEnabled && button.interactable && StageEntry.IsUnlocked(visibleStages[index], save)) return button; // 실제 입장 가능한 첫 버튼 선택
+                } // 첫 입장 대상 탐색 끝
+                return null; // 열린 스테이지가 없는 목록의 손 시범 생략
+            } // 현재 목록 위치 확인 끝
+        } // 안내 대상 찾기 끝
 
         private void Awake() // 목록·확인·입장 버튼에 조작 연결
         { // 스테이지 조작 초기화 시작
@@ -132,6 +151,7 @@ namespace ProjectP.MainHub // 메인 허브의 스테이지 선택 화면
             selected = null; // 새 행성에서 선택할 스테이지 초기화
             reviewing = false; // 다른 행성의 이전 확인 닫기
             OpenBrowser(); // 행성에 등록된 실제 스테이지 표시
+            FirstPlayProgress.Record(FirstPlayStep.Planet); // 실제 행성 선택이 완료된 뒤 기록
         } // 행성 선택 반영 끝
 
         private void OpenCampaign() // 기존 챕터와 진행을 유지한 선택 목록 열기
@@ -140,6 +160,7 @@ namespace ProjectP.MainHub // 메인 허브의 스테이지 선택 화면
             selected = null; // 기존 스테이지의 선택 해제
             reviewing = false; // 이전 확인 단계 초기화
             OpenBrowser(); // 기존 챕터 카탈로그 표시
+            FirstPlayProgress.Record(FirstPlayStep.Planet); // 캠페인 선택도 같은 출발 단계로 기록
         } // 기존 캠페인 표시 끝
 
         private void OpenBrowser() // 행성 또는 캠페인의 공통 스테이지 목록 열기

@@ -61,8 +61,10 @@ namespace ProjectP.EditorTools // 정식 MainHub 화면 조립
             var panels = new[] { home.gameObject, characters.gameObject, growth.gameObject, formation.gameObject, stages.gameObject }; // 허브 내비게이션 순서와 일치하는 화면들
             for (var i = 1; i < panels.Length; i++) panels[i].SetActive(false); // 홈 이외의 패널은 처음에 숨김
 
+            var coach = FirstPlayCoachBuilder.Build(ui, (RectTransform)root.transform, hub: true); // 우주선의 리아와 행성 선택 시범 조립
             var settings = TitleUIBuilder.BuildSettingsPanel(ui, root.transform); // 기존 공통 볼륨 창 재사용
             var screen = root.AddComponent<MainHubScreen>(); // 버튼과 실제 스테이지 진입 동작 연결
+            UIFactory.Wire(screen, ("firstPlayCoach", coach)); // 허브 상태에 따라 갱신할 실제 안내 연결
             UIFactory.Wire(screen, ("startPrototype", entry), ("returnTitle", titleReturn), ("settingsButton", options), ("settings", settings), ("status", status), // 기존 입장과 진입 조작
                 ("resume", resume), ("selectStage", select), ("rosterProgress", roster), // 보유 캐릭터 정보와 스테이지 진입
                 ("growthOverview", overview), ("stageSelection", stageSelection), ("planetProgress", planetProgress)); // 성장 화면 잔액과 행성 카탈로그 연결

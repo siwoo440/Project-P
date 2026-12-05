@@ -111,7 +111,7 @@ namespace ProjectP.Gameplay.Battle // 전투 실행 데이터 영역
             UpdateTargetAfterDamage(index); // 적 체력 0이면 실제 대상에서 제거
         } // 적 체력 조정 끝
 
-        public void ApplyGemEffects(EffectSummary summary) // 경로의 효과를 앞 보석부터 순차 적용
+        public void ApplyGemEffects(EffectSummary summary, Action<GemEffectKind> applied = null) // 경로의 효과와 실제 적용 결과를 순차 처리
         { // 경로 효과 적용 시작
             if (Turns.Phase != BattleTurnPhase.ResolvingPlayer) return; // 확정된 경로에서만 효과 적용
             var delay = new GemDelayBudget(maxGemDelay); // 이 경로의 적별 공통 지연 한도
@@ -119,19 +119,21 @@ namespace ProjectP.Gameplay.Battle // 전투 실행 데이터 영역
             { // 경로 효과 분기 시작
                 if (effect.Kind == GemEffectKind.Heal) // 메인 캐릭터 회복 여부
                 { // 회복 효과 시작
+                    var before = PlayerHp; // 회복 전의 실제 체력
                     HealPlayer(effect.Amount); // 적이 모두 쓰러진 뒤의 회복도 적용
+                    if (PlayerHp > before) applied?.Invoke(effect.Kind); // 체력이 실제로 늘었을 때만 적용 알림
                     continue; // 회복 대상은 메인 캐릭터 고정
                 } // 회복 효과 끝
                 if (effect.Kind != GemEffectKind.PhysicalDamage && effect.Kind != GemEffectKind.MagicDamage && effect.Kind != GemEffectKind.Delay) continue; // 전투 대상이 있는 효과만 처리
                 if (effect.Target == EffectTarget.Single) // 현재 대상 하나에 적용
                 { // 단일 대상 적용 시작
-                    if (targets.HasTarget) ApplyEnemyEffect(TargetIndex, effect, delay); // 매 효과 직전의 생존 대상으로 전달
+                    if (targets.HasTarget && ApplyEnemyEffect(TargetIndex, effect, delay)) applied?.Invoke(effect.Kind); // 생존 대상에 실제 적용된 효과 알림
                     continue; // 단일 대상 처리 종료
                 } // 단일 대상 적용 끝
 
                 for (var i = 0; i < EnemyCount; i++) // 화면 왼쪽에서 오른쪽으로 전체 대상 순회
                 { // 전체 대상 효과 산정 시작
-                    if (IsEnemyAlive(i)) ApplyEnemyEffect(i, effect, delay); // 이미 죽은 적 생략
+                    if (IsEnemyAlive(i) && ApplyEnemyEffect(i, effect, delay)) applied?.Invoke(effect.Kind); // 전체 효과에서 변경된 대상만 알림
                 } // 전체 대상 효과 산정 끝
             } // 경로 효과 분기 끝
         } // 경로 효과 적용 끝
@@ -255,16 +257,20 @@ namespace ProjectP.Gameplay.Battle // 전투 실행 데이터 영역
             } // 적별 수치 확정 끝
         } // 체력과 보호막 확정 끝
 
-        private void ApplyEnemyEffect(int index, GemEffectEvent effect, GemDelayBudget delay) // 적 한 마리에게 보석 효과 적용
+        private bool ApplyEnemyEffect(int index, GemEffectEvent effect, GemDelayBudget delay) // 적 한 마리에게 보석 효과 적용 여부
         { // 대상 효과 시작
             if (effect.Kind == GemEffectKind.Delay) // 혼돈 보석의 행동 지연 여부
             { // 지연 처리 시작
-                enemyActions[index].Delay(delay.Apply(index, (int)effect.Amount)); // 대상별 상한으로 실제 카운트 증가
-                return; // 행동 지연 처리 종료
+                var amount = delay.Apply(index, (int)effect.Amount); // 대상별 상한을 적용한 실제 지연
+                enemyActions[index].Delay(amount); // 실제 행동 카운트 증가
+                return amount > 0; // 상한에 막힌 지연은 적용 기록 제외
             } // 지연 처리 끝
 
             var type = effect.Kind == GemEffectKind.PhysicalDamage ? SkillDamageType.Physical : SkillDamageType.Magic; // 보석 피해에 대응하는 방어 유형
+            var beforeHp = EnemyHp(index); // 피해 전 적 체력
+            var beforeShield = enemyVitals[index].Shield; // 피해 전 적 보호막
             DamageEnemy(index, type, effect.Amount * Player.AttackMultiplier); // 공격 상태와 적 방어를 순서대로 적용
+            return EnemyHp(index) < beforeHp || enemyVitals[index].Shield < beforeShield; // 체력 또는 보호막 피해가 실제 발생했는지 확인
         } // 대상 효과 끝
 
         private void DamageEnemy(int index, SkillDamageType type, decimal amount) // 보석과 스킬의 공통 적 피해
