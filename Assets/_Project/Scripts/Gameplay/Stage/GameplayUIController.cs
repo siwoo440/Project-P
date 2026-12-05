@@ -7,6 +7,7 @@ using ProjectP.Gameplay.Puzzle; // 상태가 바뀌어도 유지할 실제 보�
 using ProjectP.UI; // 기존 볼륨 설정 패널
 using TMPro; // 상단 정보와 메인 체력 텍스트
 using UnityEngine; // 실제 Gameplay 씬 컴포넌트와 상태 패널
+using UnityEngine.InputSystem; // F5 디버그 창 키보드 단축키
 using UnityEngine.UI; // 상태별 이동과 설정 버튼
 
 namespace ProjectP.Gameplay.Stage // Gameplay 공통 화면 영역
@@ -14,17 +15,28 @@ namespace ProjectP.Gameplay.Stage // Gameplay 공통 화면 영역
     public sealed class GameplayUIController : MonoBehaviour // 같은 씬 안에서 상태 패널만 바꾸는 뷰
     { // Gameplay 화면 시작
         private static readonly (int X, int Y)[] MoveDirections = { (-1, 0), (0, 1), (1, 0), (0, -1) }; // 좌·상·우 고정 자리와 아래 연결
-        [SerializeField] private Image battleBackground; // HUD 뒤를 채우는 스테이지별 전투 배경
+        [SerializeField] private Image battleBackground; // 탐험과 전투의 스테이지별 배경
         [SerializeField] private TMP_Text boardLockHint; // 입력이 잠긴 퍼즐판의 다음 행동 문구
         [SerializeField] private GameplayMinimapView minimap; // 현재 위치와 방문 기록만 그리는 미니맵
-        [SerializeField] private TMP_Text objective; // 좌상단 현재 상태와 방 정보
+        [SerializeField] private HudNumberView turnNumber; // 상단 중앙의 전투 턴 숫자 패널
+        [SerializeField] private FeverGaugeView combatFever; // 보드 오른쪽의 세로 피버 패널
+        [SerializeField] private TMP_Text debugInfo; // F5로 열어 보는 스테이지와 전투 정보
+        [SerializeField] private TMP_Text saveWarning; // 자동 저장 실패 때만 표시하는 공통 안내
         [SerializeField] private TMP_Text health; // 좌하단 메인 캐릭터와 체력
         [SerializeField] private Image mainPortrait; // 메인 캐릭터의 실제 초상화
         [SerializeField] private RectTransform mainHealthFill; // 메인 캐릭터의 체력 막대 채움
         [SerializeField] private TMP_Text runCurrency; // 현재 스테이지에서만 쓰는 임시 재화
+        [SerializeField] private HudNumberView runCurrencyValue; // 임시 재화 잔액을 표시하는 공용 숫자 그림
         [SerializeField] private TMP_Text rewardInfo; // 이번 전투의 실제 지급 수치
         [SerializeField] private TMP_Text clearInfo; // 스테이지 완료의 영구 정산 내역
         [SerializeField] private Button[] skills; // 오른쪽 대표 스킬 슬롯 네 개
+        [SerializeField] private Button rainbowSkillsOpen; // 무지개 보석 기술 선택 창 열기
+        [SerializeField] private GameObject rainbowSkillsPanel; // 보석 기술 설명과 선택 창
+        [SerializeField] private Button rainbowSkillsClose; // 무지개 보석 기술 선택 창 닫기
+        [SerializeField] private Button[] rainbowClickChoices; // 보석 한 개의 클릭 스킬 버튼
+        [SerializeField] private Button[] rainbowUltimateChoices; // 보석 세 개의 궁극기 버튼
+        [SerializeField] private GameObject[] rainbowClickIndicators; // 클릭 스킬 선택 표시
+        [SerializeField] private GameObject[] rainbowUltimateIndicators; // 궁극기 선택 표시
         [SerializeField] private Image[] skillPortraits; // 슬롯별 캐릭터 초상화
         [SerializeField] private Image[] skillIcons; // 슬롯별 대표 스킬 그림
         [SerializeField] private Sprite swordIcon; // 물리 공격의 검 아이콘
@@ -71,6 +83,7 @@ namespace ProjectP.Gameplay.Stage // Gameplay 공통 화면 영역
             battleManager = new BattleManager(puzzle, database, autoEnemyPhase: true); // 플레이어 보드 처리 후 실제 적을 자동 실행
             battleManager.Changed += OnBattleChanged; // 전투 HUD와 결과 전환 연결
             puzzle.TurnStateChanged += RefreshBoardLock; // 퍼즐의 입력 가능 여부가 바뀔 때 회색 안내 갱신
+            BindRainbowSkills(); // 무지개 보석 창과 기술 선택 입력 연결
             var session = GameServices.Game.TakePendingSession(); // MainHub가 넘긴 세션을 한 번만 수신
             if (session != null) // 진입할 스테이지가 준비된 경우
             { // 스테이지 시작 준비
@@ -135,6 +148,14 @@ namespace ProjectP.Gameplay.Stage // Gameplay 공통 화면 영역
                 roomButtons[i].onClick.AddListener(() => Move(slot)); // 현재 방과 연결된 대상 선택
             } // 연결 방 이동 버튼 등록 끝
         } // Gameplay 씬 초기화 끝
+
+        private void Update() // 프레임에서 한 번 들어온 디버그 단축키 처리
+        { // 개발자 창 토글 시작
+            if (debugInfo == null || Keyboard.current?.f5Key.wasPressedThisFrame != true) return; // F5를 누른 순간만 창 전환
+            var panel = debugInfo.transform.parent.gameObject; // 왼쪽 위 개발자 패널
+            panel.SetActive(!panel.activeSelf); // 현재 상태에 따라 개발자 창 열기 또는 닫기
+            RefreshDebugInfo(); // 새로 열었을 때 현재 스테이지와 전투 정보 표시
+        } // 개발자 창 토글 끝
 
         private void OnDestroy() // Gameplay에서 나갈 때 세션 이벤트 정리
         { // 씬 종료 처리 시작
@@ -221,7 +242,7 @@ namespace ProjectP.Gameplay.Stage // Gameplay 공통 화면 영역
         { // 공통 HUD 갱신 시작
             var session = Stage?.Session; // 실제 진행 중인 스테이지 세션
             var hasStage = session != null; // 유효한 진입 세션 여부
-            if (battleBackground != null) battleBackground.gameObject.SetActive(battleBackground.sprite != null && hasStage && StageManager.IsCombatState(state)); // 전투와 보스 화면에만 그림 표시
+            if (battleBackground != null) battleBackground.gameObject.SetActive(battleBackground.sprite != null && hasStage); // 첫 탐험부터 같은 스테이지 배경 표시
             RefreshBoardLock(); // 현재 상황에 따라 이동·전투·결과 안내 표시
             if (minimap != null) // 정식 씬의 미니맵 연결 확인
             { // 지도 표시 갱신 시작
@@ -237,23 +258,107 @@ namespace ProjectP.Gameplay.Stage // Gameplay 공통 화면 영역
             if (state == GameplayStateType.Story) RenderStory(); // 스토리의 현재 페이지 복원
 
             var character = session?.party?.main; // 공통 메인 캐릭터 능력치 사본
-            var room = Stage?.Rooms.Current; // 실제로 현재 들어와 있는 방
-            var roomName = room == null ? "" : $" · {RoomLabel(room.VisibleType)}"; // 도착한 방의 현재 유형
             var active = battleManager.Encounter; // 지금 공통 HUD에 표시할 실제 전투
-            var turnLabel = active == null ? "" : $" · 턴 {active.Turns.Number}"; // 전투 중에만 실제 턴 번호
-            objective.text = hasStage ? $"{session.stageId}  ·  방 {session.currentRoomIndex + 1}{roomName}{turnLabel}" : "스테이지 선택"; // 좌상단 스테이지·방·턴 표시
-            if (checkpointFailed) objective.text += " · 자동 저장 실패"; // 마지막 정상 저장이 유지된다는 상태 피드백
+            var inCombat = hasStage && StageManager.IsCombatState(state) && active != null; // 전투·보스 상태에서 열린 조우 확인
+            if (turnNumber != null) // 정식 씬의 턴 숫자 패널을 연결한 경우
+            { // 전투 턴 표시 시작
+                turnNumber.transform.parent.gameObject.SetActive(inCombat); // 전투 턴이 없는 화면에서 패널 숨김
+                if (inCombat) turnNumber.Show(active.Turns.Number); // 실제 턴 번호를 공용 숫자 그림에 전달
+            } // 전투 턴 표시 끝
+            if (combatFever != null) combatFever.gameObject.SetActive(inCombat); // 전투 중에만 보드 옆 피버 표시
+            if (saveWarning != null) saveWarning.gameObject.SetActive(checkpointFailed); // 자동 저장 실패 때만 일반 화면에 표시
+            RefreshDebugInfo(); // 열린 개발자 창에만 현재 방과 전투 변화 반영
             var hp = active?.PlayerHp ?? (state == GameplayStateType.Defeat ? 0 : session?.mainCurrentHp ?? 0); // 현재 전투 체력 또는 결과 상태 체력
             var shield = active?.Player.Shield > 0m ? $"\n보호막 {Math.Floor(active.Player.Shield)}" : ""; // 이번 턴의 보호막 추가 표시
             health.text = character == null ? "메인 캐릭터" : $"HP {Math.Max(hp > 0m ? 1m : 0m, Math.Floor(hp))} / {stageMaxHp}{shield}"; // 캐릭터 식별은 초상화로 표시하고 체력과 보호막만 표기
             mainHealthFill.anchorMax = new Vector2(stageMaxHp > 0 ? Mathf.Clamp01((float)hp / stageMaxHp) : 0f, 1f); // 실제 체력 비율의 막대 표시
             ShowPartyPortrait(mainPortrait, GameServices.Data.Database.GetCharacter(character?.characterId)); // 현재 메인으로 편성한 캐릭터 초상화
-            runCurrency.text = hasStage ? $"RunCurrency {session.tempCurrency}" : ""; // 전투와 이동에서 같은 재화 잔액 표시
+            runCurrency.text = hasStage ? runCurrencyValue == null ? $"RunCurrency {session.tempCurrency}" : "RunCurrency" : ""; // 재화 이름과 기존 씬의 문자형 잔액 지원
+            if (runCurrencyValue != null) // 정식 씬의 재화 숫자를 연결한 경우
+            { // 재화 숫자 표시 시작
+                runCurrencyValue.gameObject.SetActive(hasStage); // 진행 중인 스테이지에서만 잔액 표시
+                if (hasStage) runCurrencyValue.Show(session.tempCurrency); // 전투와 이동에서 같은 실제 잔액 표시
+            } // 재화 숫자 표시 끝
             RenderReward(session); // 현재 조우의 지급 결과와 클리어 정산 표시
             RenderSkills(session); // 대표 스킬 이름과 쿨타임 표시
+            RenderRainbowSkills(); // 현재 턴의 무지개 보석 기술 선택 상태 표시
             RenderEnemies(active); // 현재 전투에 등장하는 적과 행동 예고 표시
             RenderDirections(); // 연결된 방의 실제 이동 방향만 표시
         } // 공통 HUD 갱신 끝
+
+        private void BindRainbowSkills() // 무지개 기술 선택 창의 클릭 연결
+        { // 선택 창 버튼 연결 시작
+            if (rainbowSkillsPanel == null) return; // 무지개 창 연결이 없는 기존 씬 지원
+            rainbowSkillsOpen.onClick.AddListener(OpenRainbowSkills); // 안내와 현재 기술 선택 열기
+            rainbowSkillsClose.onClick.AddListener(CloseRainbowSkills); // 선택을 유지하며 게임 화면 복귀
+            BindRainbowSkillChoices(rainbowClickChoices, false); // 클릭 스킬 선택 입력 연결
+            BindRainbowSkillChoices(rainbowUltimateChoices, true); // 궁극기 선택 입력 연결
+        } // 선택 창 버튼 연결 끝
+
+        private void BindRainbowSkillChoices(Button[] choices, bool ultimate) // 한 종류의 선택 버튼에 기술 연결
+        { // 기술 순서와 클릭 입력 연결 시작
+            for (var index = 0; index < choices.Length; index++) // 기술 목록 순서로 버튼 처리
+            { // 기술 버튼 한 개 연결 시작
+                var skillIndex = index; // 클릭할 때 사용할 고정 기술 순번
+                choices[index].onClick.AddListener(() => // 열린 창에서만 기술 변경 요청
+                { // 클릭으로 선택 변경 시작
+                    if (rainbowSkillsPanel.activeInHierarchy) battleManager.TrySelectRainbowSkill(ultimate, skillIndex); // 실제 전투 관리자에 선택 전달
+                }); // 클릭으로 선택 변경 끝
+            } // 기술 버튼 한 개 연결 끝
+        } // 기술 순서와 클릭 입력 연결 끝
+
+        private void OpenRainbowSkills() // 현재 적용한 두 기술과 효과 설명 열기
+        { // 모달 열기 시작
+            if (!rainbowSkillsOpen.isActiveAndEnabled || !rainbowSkillsOpen.interactable || !battleManager.CanSelectRainbowSkills) return; // 선택 가능한 상태의 입력만 처리
+            rainbowSkillsPanel.SetActive(true); // 퍼즐 입력을 가리는 기술 선택 창 표시
+            RenderRainbowSkills(); // 열자마자 장착한 두 기술 표시
+            rainbowClickChoices[battleManager.RainbowClickSkillIndex].Select(); // 키보드 탐색 시작점을 현재 클릭 스킬로 이동
+        } // 모달 열기 끝
+
+        private void CloseRainbowSkills() // 기술 선택을 유지하며 창 닫기
+        { // 모달 닫기 시작
+            rainbowSkillsPanel.SetActive(false); // 선택 창과 바깥 입력 방지 막 숨김
+            rainbowSkillsOpen.Select(); // 키보드 탐색 시작점을 창 열기 버튼으로 복귀
+        } // 모달 닫기 끝
+
+        private void RenderRainbowSkills() // 탐험과 플레이어 입력의 무지개 기술 표시
+        { // 무지개 기술 표시 시작
+            if (rainbowSkillsPanel == null) return; // 무지개 창 연결이 없는 기존 씬 지원
+            var visible = Stage != null && (Stage.State == GameplayStateType.Exploration || StageManager.IsCombatState(Stage.State)); // 탐험과 전투에서 기술 설정 제공
+            var canSelect = visible && battleManager.CanSelectRainbowSkills; // 보석 연결 전 선택 가능 여부
+            rainbowSkillsOpen.gameObject.SetActive(visible); // 기술을 설정할 수 있는 상황에서 버튼 표시
+            rainbowSkillsOpen.interactable = canSelect; // 보석 처리 중 기술 선택 잠금
+            if (!canSelect) rainbowSkillsPanel.SetActive(false); // 결과 전환이나 보석 처리 중 열린 창 닫기
+            if (!rainbowSkillsPanel.activeSelf) return; // 닫힌 창의 선택 표시 생략
+            ShowRainbowSkillSelection(rainbowClickIndicators, battleManager.RainbowClickSkillIndex); // 적용 중인 클릭 스킬 표시
+            ShowRainbowSkillSelection(rainbowUltimateIndicators, battleManager.RainbowUltimateSkillIndex); // 적용 중인 궁극기 표시
+        } // 무지개 기술 표시 끝
+
+        private static void ShowRainbowSkillSelection(GameObject[] indicators, int selectedIndex) // 한 종류에서 선택한 기술만 강조
+        { // 선택 표시 갱신 시작
+            for (var index = 0; index < indicators.Length; index++) indicators[index].SetActive(index == selectedIndex); // 각 기술의 선택 표시 켜기 또는 끄기
+        } // 선택 표시 갱신 끝
+
+        private void RefreshDebugInfo() // 열린 개발자 창의 읽기 전용 스테이지 정보 갱신
+        { // 디버그 정보 표시 시작
+            if (debugInfo == null || !debugInfo.isActiveAndEnabled) return; // 닫힌 창의 문구 조합과 갱신 생략
+            var session = Stage?.Session; // 실제로 진행 중인 스테이지 세션
+            if (session == null) // 스테이지 세션 없이 씬을 직접 연 경우
+            { // 빈 세션 표시 시작
+                debugInfo.text = "진행 중인 스테이지가 없습니다."; // 세션 초기화 상태 안내
+                return; // 진입 전에는 방과 전투 수치 조회 생략
+            } // 빈 세션 표시 끝
+
+            var room = Stage.Rooms.Current; // 현재 입장한 방의 실제 데이터
+            var roomName = room == null ? "방 데이터 없음" : $"방 {session.currentRoomIndex + 1} · {RoomLabel(room.VisibleType)}"; // 도착한 방 번호와 유형
+            var details = $"{session.stageId}\n{roomName} · {Stage.State}\n맵 시드 {session.runSeed}"; // 스테이지 식별과 재현에 필요한 정보
+            var active = battleManager.Encounter; // 현재 열린 조우와 턴 정보
+            if (active != null && StageManager.IsCombatState(Stage.State)) // 실제 일반·보스 전투 화면인지 확인
+            { // 현재 전투 수치 추가 시작
+                details += $"\n전투 턴 {active.Turns.Number} · 보드 시드 {puzzle.Seed}\n행동력 {puzzle.ActionPointLimit} · 피버 {puzzle.FeverGauge}/{PuzzleTurn.MaxFeverGauge}"; // 현재 조우와 퍼즐 재현 정보
+            } // 현재 전투 수치 추가 끝
+            debugInfo.text = checkpointFailed ? details + "\n자동 저장 실패" : details; // 현재 세션과 저장 상태 표시
+        } // 디버그 정보 표시 끝
 
         private void RenderReward(SessionData session) // 실제로 지급한 방과 스테이지 보상 안내
         { // 보상 화면 갱신 시작
@@ -390,7 +495,7 @@ namespace ProjectP.Gameplay.Stage // Gameplay 공통 화면 영역
                 GameplayStateType.Story => "위의 이야기를 계속 읽으세요.", // 스토리 대화 진행 안내
                 _ => "위의 진행 안내를 확인하세요." // 추가 상태에도 공통 안내 제공
             }; // 상황별 문구 끝
-            boardLockHint.transform.parent.gameObject.SetActive(hint != null); // 유효한 안내가 있을 때만 불투명 덮개 표시
+            boardLockHint.transform.parent.gameObject.SetActive(hint != null); // 유효한 안내가 있을 때만 반투명 가림막 표시
             if (hint != null) boardLockHint.text = hint; // 현재 화면에서 이어갈 행동 표시
         } // 보드 잠금 안내 끝
 

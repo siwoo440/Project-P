@@ -8,6 +8,7 @@ namespace ProjectP.Gameplay.Stage // Gameplay 화면 영역
     [RequireComponent(typeof(CanvasRenderer))] // 맵 도형을 UI 캔버스에 출력할 렌더러
     public sealed class GameplayMinimapView : MaskableGraphic // 방문한 방과 현재 위치의 작은 격자 지도
     { // 미니맵 그래픽 시작
+        public const float ReferenceSize = 132f; // 기존 미니맵의 기준 변 길이
         private static readonly Color32 PathColor = new Color32(109, 119, 149, 255); // 지나간 연결의 색
         private static readonly Color32 VisitedColor = new Color32(164, 176, 206, 255); // 방문한 방의 색
         private static readonly Color32 CurrentColor = new Color32(242, 193, 78, 255); // 현재 방의 강조 색
@@ -46,11 +47,12 @@ namespace ProjectP.Gameplay.Stage // Gameplay 화면 영역
                 maximum = Vector2.Max(maximum, point); // 큰 좌표까지 확대
             } // 범위 확장 끝
             var rect = GetPixelAdjustedRect(); // 정사각 패널 안에서 쓸 크기
+            var scale = Mathf.Min(rect.width, rect.height) / ReferenceSize; // 패널 확대에 맞는 지도 도형 배율
             var span = maximum - minimum + Vector2.one; // 표식 너비를 포함한 축별 칸 수
-            var spacing = Mathf.Min(29f, (rect.width - 16f) / span.x, (rect.height - 16f) / span.y); // 공개 범위를 지도 안에 맞추는 격자 간격
+            var spacing = Mathf.Min(29f * scale, (rect.width - 16f * scale) / span.x, (rect.height - 16f * scale) / span.y); // 확대된 지도 안에서 방 사이 간격 유지
             var origin = rect.center - (minimum + maximum) * (spacing * 0.5f); // 공개된 방을 지도 가운데 정렬
-            var square = Vector2.one * Mathf.Min(12f, spacing * 0.58f); // 통로와 구별되는 방 표식 크기
-            var line = Mathf.Min(3f, square.x * 0.3f); // 칸 사이 연결선 두께
+            var square = Vector2.one * Mathf.Min(12f * scale, spacing * 0.58f); // 패널과 함께 커지는 방 표식
+            var line = Mathf.Min(3f * scale, square.x * 0.3f); // 방 표식 비율에 맞춘 연결선 두께
             foreach (var room in rooms) // 먼저 방문한 방 사이의 통로 표시
             { // 통로 그리기 시작
                 if (!visited.Contains(room.roomId) || room.connectedRoomIds == null) continue; // 미공개 방과 통로 제외

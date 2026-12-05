@@ -17,5 +17,7 @@ MonoBehaviour:
   color: {r: 0.8980392, g: 0.28235295, b: 0.3019608, a: 1}
   iconColor: {r: 1, g: 1, b: 1, a: 1}
   icon: {fileID: 21300000, guid: cfc7ede1fa631f9429b1acc7c2e80fee, type: 3}
+  boardArtwork: {fileID: 391922910200000010, guid: 6ff0f5d06b7b424fb4e40ede802cf96b, type: 3}
+  selectionImpact: {fileID: 391922910200000011, guid: b2155718380e4ad59a9a2bd117a76c5f, type: 3}
   spawnWeight: 20
   effectCoefficient: 0.25

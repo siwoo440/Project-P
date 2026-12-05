@@ -72,6 +72,18 @@ namespace ProjectP.Tests.EditMode
             Assert.AreEqual(GemType.Magic, ChainBonus.SpecialToCreate(gems, 5));
         }
 
+        [Test] // 보상 우선순위와 같은 속성 일곱 개 검증
+        public void SpecialToCreate_SevenConsecutiveGemsProduceOneRainbow() // 강화와 무지개의 생성 경계
+        { // 무지개 생성 규칙 검사 시작
+            var six = Enumerable.Repeat(GemType.Heal, 6); // 기존 강화 보석만 생기는 구간
+            var seven = six.Append(GemType.Heal); // 무지개 보석을 생성할 구간
+            Assert.AreEqual(GemType.Heal, ChainBonus.SpecialToCreate(Path(six.ToArray()), 5)); // 여섯 개까지 기존 강화 유지
+            Assert.AreEqual(GemType.Rainbow, ChainBonus.SpecialToCreate(Path(seven.ToArray()), 5)); // 일곱 개부터 무지개 생성
+            Assert.AreEqual(GemType.Heal, ChainBonus.SpecialToCreate(Path(six.Append(GemType.Magic).Append(GemType.Heal).ToArray()), 5)); // 다른 속성이 끊은 구간의 합산 방지
+            Assert.AreEqual(GemType.Rainbow, ChainBonus.SpecialToCreate(Path(seven.Concat(Enumerable.Repeat(GemType.Magic, 5)).ToArray()), 5)); // 이후 강화 구간이 무지개를 덮지 않는 순서
+            Assert.IsNull(ChainBonus.SpecialToCreate(Path(Enumerable.Repeat(GemType.Rainbow, 7).ToArray()), 5)); // 무지개 속성으로 새 보석을 만들 수 없는 조건
+        } // 무지개 생성 규칙 검사 끝
+
         [Test]
         public void InvalidInput_IsRejected()
         {

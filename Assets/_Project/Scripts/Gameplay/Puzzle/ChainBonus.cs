@@ -36,6 +36,8 @@ namespace ProjectP.Gameplay.Puzzle
     /// </summary>
     public static class ChainBonus
     {
+        public const int RainbowSpawnLength = 7; // 일반 속성 구간에서 무지개 보석이 생기는 길이
+
         public static List<ChainRun> FindRuns(IReadOnlyList<PathGem> gems)
         {
             if (gems == null) throw new ArgumentNullException(nameof(gems));
@@ -78,6 +80,8 @@ namespace ProjectP.Gameplay.Puzzle
             GemType? created = null;
             foreach (var run in FindRuns(gems))
             {
+                if (run.Type == GemType.Rainbow || run.Type == GemType.Special) continue; // 무지개와 예약 보석의 재생성 제외
+                if (run.Length >= RainbowSpawnLength) return GemType.Rainbow; // 강화보다 우선하는 일곱 개 연속 보상
                 if (run.Length >= specialLength) created = run.Type;
             }
 

@@ -59,6 +59,28 @@ namespace ProjectP.Tests.EditMode
             Assert.AreEqual(4, path.Count);
         }
 
+        [Test] // 무지개 클릭과 단독 연결 규칙 검증
+        public void RainbowPath_ConfirmsSingleClickOrExactlyThreeRainbowCells() // 단독 사용과 필살기의 개수 조건
+        { // 무지개 경로 검사 시작
+            var board = NewBoard(); // 기존 보드 크기 사용
+            for (var index = 0; index < 4; index++) board[P(0, index)] = GemType.Rainbow; // 인접한 무지개 네 개의 경로 후보
+            var path = new ConnectionPath(board); // 일반·무지개를 구분하는 같은 연결 관리자
+            Assert.AreEqual(ConnectionResult.Added, path.Begin(P(1, 0))); // 일반 보석의 경로 시작
+            Assert.AreEqual(ConnectionResult.IncompatibleGem, path.TryAdd(P(0, 0))); // 일반 경로에서 무지개 보호
+            Assert.AreEqual(ConnectionResult.Added, path.Begin(P(0, 0))); // 무지개 첫 칸의 클릭 시작
+            Assert.IsFalse(path.TryConfirm(out _)); // 단순한 드래그 놓기로 하나를 소비하지 않는 조건
+            Assert.IsTrue(path.TryConfirm(out var click, allowSingleRainbow: true)); // 클릭 입력으로 무지개 한 개 확정
+            Assert.AreEqual(1, click.Count); // 클릭의 정확한 소비 개수
+            Assert.AreEqual(ConnectionResult.Added, path.Begin(P(0, 0))); // 필살기 입력의 첫 칸
+            Assert.AreEqual(ConnectionResult.IncompatibleGem, path.TryAdd(P(1, 0))); // 필살기에 일반 보석을 포함할 수 없는 조건
+            Assert.AreEqual(ConnectionResult.Added, path.TryAdd(P(0, 1))); // 무지개 두 번째 칸
+            Assert.IsFalse(path.TryConfirm(out _, allowSingleRainbow: true)); // 두 개로는 클릭과 필살기 모두 발동 불가
+            Assert.AreEqual(ConnectionResult.Added, path.TryAdd(P(0, 2))); // 필살기를 준비한 세 번째 칸
+            Assert.AreEqual(ConnectionResult.LimitReached, path.TryAdd(P(0, 3))); // 네 번째 보석 소비 제한
+            Assert.IsTrue(path.TryConfirm(out var ultimate)); // 드래그 종료로 필살기 확정
+            Assert.AreEqual(ConnectionPath.RainbowUltimateLength, ultimate.Count); // 실제로 소비할 무지개 개수
+        } // 무지개 경로 검사 끝
+
         [Test]
         public void TryAdd_RejectsNonAdjacent()
         {

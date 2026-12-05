@@ -92,7 +92,11 @@ namespace ProjectP.Gameplay.Puzzle
             var multiplier = preview.ChainMultipliers[positions.Count - 1]; // 마지막 보석의 연속 배율
             SetText(multiplierText, $"×{multiplier:0.0}", run >= chain.ComboLength ? comboColor : isSpecial || multiplier > 1.001f ? bonusColor : baseColor); // 마지막 보석 배율과 강조색
             chainText.text = $"{name}{(isSpecial ? " 강화" : "")} {(run >= 2 ? $"{run}연속" : "1개")}"; // 마지막 보석 유형과 연속 수
-            nextText.text = isSpecial && run == 1 ? SpecialDescription(type, chain) : NextHint(name, type, run, chain, positions.Count >= puzzle.ActionPointLimit); // 강화 효과 또는 다음 연결 안내
+            nextText.text = type == GemType.Rainbow // 무지개 사용 조건 우선 표시
+                ? RainbowHint(positions.Count) // 클릭과 세 개 연결의 사용 방법
+                : preview.CreatedSpecial == GemType.Rainbow // 앞선 구간을 포함한 무지개 생성 여부
+                    ? "<b>무지개 보석 생성!</b> (경로 마지막 칸)" // 강화 대신 생기는 보석 안내
+                    : isSpecial && run == 1 ? SpecialDescription(type, chain) : NextHint(name, type, run, chain, positions.Count >= puzzle.ActionPointLimit); // 일반 속성의 강화 효과와 다음 연결 안내
 
             damageText.text = preview.TotalDamage.ToString("0.##"); // 합산 피해의 소수점 표시
             healText.text = preview.Heal.ToString("0.##"); // 합산 회복의 소수점 표시
@@ -115,6 +119,12 @@ namespace ProjectP.Gameplay.Puzzle
             text.text = value;
             text.color = color;
         }
+
+        private static string RainbowHint(int count) // 선택 개수에 따라 달라지는 무지개 보석 안내
+        { // 무지개 안내 선택 시작
+            if (count == ConnectionPath.RainbowUltimateLength) return "<b>필살기 발동!</b>"; // 세 개 경로 확정 안내
+            return count == 1 ? "클릭 스킬 사용 · 3개 연결로 필살기" : "무지개 보석을 하나 더 연결하세요"; // 한 개 사용과 두 개의 미완성 안내
+        } // 무지개 안내 선택 끝
 
         /// <summary>경로 끝부터 연결된 같은 종류 보석 수.</summary>
         private int RunLengthAtEnd(IReadOnlyList<BoardPosition> positions)
@@ -157,7 +167,7 @@ namespace ProjectP.Gameplay.Puzzle
                 if (effect.Source == EffectSource.Combo) parts.Add(ComboName(effect.Gem));
             }
 
-            if (preview.CreatedSpecial.HasValue) parts.Add("특수 보석 생성");
+            if (preview.CreatedSpecial.HasValue) parts.Add(preview.CreatedSpecial == GemType.Rainbow ? "무지개 보석 생성" : "강화 보석 생성"); // 생성 우선순위를 반영한 문구
             return parts.Count > 0 ? string.Join(" · ", parts) : "연속 보너스 없음";
         }
 

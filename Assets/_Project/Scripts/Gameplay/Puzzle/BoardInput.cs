@@ -83,7 +83,9 @@ namespace ProjectP.Gameplay.Puzzle
                 ExtendToPoint(point); // 드래그 콜백 없이 들어온 마지막 이동 반영
             } // 놓기 직전 경로 확인 끝
 
-            puzzle.EndConnection(!insideBoard); // 바깥 경로는 취소로 전달
+            var singleClick = insideBoard && !eventData.dragging && puzzle.Connection.Count == 1 // 단순 누름과 드래그 구분
+                && boardView.Layout.TryHit(point.x, point.y, hitRatio, out var released) && released == puzzle.Connection[0]; // 처음 누른 칸에서 놓은 클릭만 허용
+            puzzle.EndConnection(!insideBoard, allowSingleRainbow: singleClick); // 경계 취소와 무지개 클릭 처리
         }
 
         private void Update()

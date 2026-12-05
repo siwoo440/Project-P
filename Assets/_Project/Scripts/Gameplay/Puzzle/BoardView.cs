@@ -16,7 +16,7 @@ namespace ProjectP.Gameplay.Puzzle
     /// - 연결 선택 강조 (ConnectionView가 호출)
     /// - 사용한 보석 제거 → 남은 보석 낙하 → 새 보석이 위에서 떨어짐 (PuzzleManager가 호출)
     /// - 턴을 쓴 뒤 다음 턴 대기 상태면 보드를 어둡게
-    /// - 특수 보석(9일차)은 금색 테두리와 은은하게 숨 쉬는 번짐으로 구분하고, 생길 때 한 번 튀어 오른다
+    /// - 강화 보석 구분용 금빛 결정 테두리와 은은한 번짐, 생성 시 튀어 오르는 연출
     /// 칸 오브젝트는 제자리에 두고 내용만 바꾼 뒤, 떨어져 온 거리만큼 위에서 출발시켜 낙하를 표현한다.
     /// 보드 밖에서 출발하는 새 보석은 보드 영역 마스크(RectMask2D)로 가린다.
     /// </summary>
@@ -37,6 +37,7 @@ namespace ProjectP.Gameplay.Puzzle
         [SerializeField] private Sprite shadowSprite;
         [Tooltip("특수 보석 뒤에 깔리는 번짐. 기획서 5.6")]
         [SerializeField] private Sprite glowSprite;
+        [SerializeField] private Sprite enhancedGemSprite; // 강화 보석 전용 금빛 결정 테두리
         [SerializeField] private Color specialColor = new Color32(242, 193, 78, 255);
         [SerializeField] private float cellSize = 92f;
         [SerializeField] private float spacing = 4f;
@@ -229,7 +230,7 @@ namespace ProjectP.Gameplay.Puzzle
             Stretch(shadow.rectTransform, cellSize * 0.17f);
             shadow.rectTransform.anchoredPosition = new Vector2(0f, -4f);
 
-            // 특수 보석 표시: 타일 뒤 번짐 + 타일 위 금색 테두리. 일반 보석이면 꺼 둔다.
+            // 강화 보석의 타일 뒤 번짐과 앞쪽 결정 테두리
             var glow = CreateImage("SpecialGlow", rect, glowSprite, specialColor);
             Stretch(glow.rectTransform, cellSize * 0.18f); // 칸 간격이 좁아 이웃 칸에 덜 가리도록 조금만 넘친다
             glow.enabled = false;
@@ -241,8 +242,11 @@ namespace ProjectP.Gameplay.Puzzle
             icon.preserveAspect = true;
             icon.rectTransform.sizeDelta = new Vector2(cellSize * iconScale, cellSize * iconScale);
 
-            var ring = CreateImage("SpecialRing", rect, outlineSprite, specialColor);
-            Stretch(ring.rectTransform, -2f);
+            var hasEnhancedArtwork = enhancedGemSprite != null; // 전용 테두리 이미지의 연결 여부
+            var ringArtwork = hasEnhancedArtwork ? enhancedGemSprite : outlineSprite; // 강화 보석 전용 또는 기본 테두리
+            var ringColor = hasEnhancedArtwork ? Color.white : specialColor; // 전용 이미지의 금색 보존
+            var ring = CreateImage("SpecialRing", rect, ringArtwork, ringColor); // 보석 문양 위의 투명 테두리
+            Stretch(ring.rectTransform, hasEnhancedArtwork ? 0f : -2f); // 칸 안에 맞춘 테두리 크기
             ring.enabled = false;
 
             var flash = CreateImage("Flash", rect, tileSprite, new Color(1f, 1f, 1f, 0f));
@@ -285,6 +289,8 @@ namespace ProjectP.Gameplay.Puzzle
             private readonly Image specialGlow;
             private readonly Image specialRing;
             private readonly Color specialColor;
+            private readonly Vector2 defaultIconSize; // 기존 보석 아이콘의 배치 크기
+            private readonly Sprite defaultOutline; // 선택 효과가 없는 보석의 기존 테두리
             private GameObject gemLock; // 잠긴 보석에만 추가하는 화면 표시
 
             public CellView(RectTransform rect, Vector2 home, Image tile, Image icon, Image flash, Image outline,
@@ -299,6 +305,8 @@ namespace ProjectP.Gameplay.Puzzle
                 this.specialGlow = specialGlow;
                 this.specialRing = specialRing;
                 this.specialColor = specialColor;
+                defaultIconSize = icon.rectTransform.sizeDelta; // 기존 아이콘과 플레이 화면의 기본 크기 보관
+                defaultOutline = outline.sprite; // 신규 선택 효과 적용 전 기본 테두리 보관
             }
 
             public GameObject Root => rect.gameObject;
@@ -328,6 +336,9 @@ namespace ProjectP.Gameplay.Puzzle
             {
                 specialGlow.enabled = isSpecial && specialGlow.sprite != null;
                 specialRing.enabled = isSpecial;
+                var impact = gem != null ? gem.SelectionImpact : null; // 현재 칸 종류에 해당하는 투명 선택 효과
+                outline.sprite = impact != null ? impact : defaultOutline; // 그래픽 없는 보석은 기존 테두리로 강조
+                outline.preserveAspect = impact != null; // 투명 효과 원형의 비율 유지
 
                 if (gem == null)
                 {
@@ -337,10 +348,13 @@ namespace ProjectP.Gameplay.Puzzle
                     return;
                 }
 
-                tile.color = gem.Color;
-                icon.sprite = gem.Icon;
-                icon.color = gem.IconColor;
-                icon.enabled = gem.Icon != null;
+                var artwork = gem.BoardArtwork; // 현재 보석에 연결된 독립 그림
+                var hasArtwork = artwork != null; // 기존 아이콘과 신규 보석 그림의 배치 선택
+                tile.color = hasArtwork ? Color.Lerp(new Color32(26, 30, 42, 255), gem.Color, 0.23f) : gem.Color; // 어두운 바탕에서 보석 모양과 색 구분
+                icon.sprite = hasArtwork ? artwork : gem.Icon; // 정식 보석 그림 또는 기존 아이콘 표시
+                icon.rectTransform.sizeDelta = hasArtwork ? rect.sizeDelta * 0.83f : defaultIconSize; // 보석별 투명 여백을 제외한 실제 그림 크기
+                icon.color = hasArtwork ? Color.white : gem.IconColor; // Drive 그림의 색 보존
+                icon.enabled = icon.sprite != null; // 그릴 원본이 없는 경우만 숨김
             }
 
             /// <summary>특수 보석 번짐 밝기. pulse는 0~1.</summary>
@@ -349,7 +363,9 @@ namespace ProjectP.Gameplay.Puzzle
                 if (!specialRing.enabled) return;
 
                 specialGlow.color = new Color(specialColor.r, specialColor.g, specialColor.b, 0.35f + 0.45f * pulse);
-                specialRing.color = new Color(specialColor.r, specialColor.g, specialColor.b, 0.75f + 0.25f * pulse);
+                var ringColor = specialRing.color; // 테두리의 현재 색상
+                ringColor.a = 0.75f + 0.25f * pulse; // 기존 색을 보존한 투명도 변화
+                specialRing.color = ringColor; // 테두리에 투명도 적용
             }
 
             public void SetSelected(bool isSelected)

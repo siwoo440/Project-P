@@ -29,11 +29,16 @@ namespace ProjectP.Gameplay.Battle // 퍼즐과 전투 상태를 연결하는 �
             puzzle.ConnectionCanceled += NotifyChanged; // 보석 연결 취소 후 입력 상태 갱신
             puzzle.TurnPassed += BeginPlayerAction; // 보드 변경 없이 플레이어 턴 소비
             puzzle.EffectsResolved += OnEffectsResolved; // 보석 경로 효과를 공격 대상으로 전달
+            puzzle.RainbowSkillActivated += OnRainbowSkillActivated; // 무지개 클릭과 연결에 선택 스킬 실행
             puzzle.PlayerActionCompleted += FinishPlayerAction; // 낙하·보충 후 적 단계로 진입
         } // 전투 입력 구독 끝
 
         public BattleEncounter Encounter { get; private set; } // 현재 전투의 실제 상태
         public BattleParty Party { get; private set; } // 현재 스킬 쿨타임과 패시브
+        public int RainbowClickSkillIndex { get; private set; } // 현재 선택한 무지개 클릭 스킬 순번
+        public int RainbowUltimateSkillIndex { get; private set; } // 현재 선택한 무지개 궁극기 순번
+        public bool CanSelectRainbowSkills => !puzzle.IsResolving && (Encounter == null // 탐험에서 스킬 선택 허용
+            || Encounter.Turns.Phase == BattleTurnPhase.PlayerInput && puzzle.CanAct && puzzle.Connection.Count == 0); // 경로 입력 전 플레이어 턴 확인
         public event Action Changed; // 전투의 입력·턴 상태가 바뀌었음을 화면에 알림
 
         public void StartBattle(PartySnapshot formation, IReadOnlyList<EnemyData> enemies, decimal? initialHp = null, int? seed = null, IReadOnlyList<TempBuff> buffs = null) // 새 전투의 편성·보드·임시 효과
@@ -97,6 +102,17 @@ namespace ProjectP.Gameplay.Battle // 퍼즐과 전투 상태를 연결하는 �
             return true; // 스킬 사용 성공
         } // 스킬 입력 연결 끝
 
+        public bool TrySelectRainbowSkill(bool ultimate, int index) // 클릭 스킬과 궁극기 선택 변경
+        { // 무지개 스킬 선택 시작
+            var skills = ultimate ? RainbowGemSkills.UltimateSkills : RainbowGemSkills.ClickSkills; // 변경할 종류의 스킬 목록
+            if (!CanSelectRainbowSkills || index < 0 || index >= skills.Count) return false; // 입력 상태와 스킬 범위 확인
+            if (index == (ultimate ? RainbowUltimateSkillIndex : RainbowClickSkillIndex)) return true; // 같은 선택의 중복 알림 생략
+            if (ultimate) RainbowUltimateSkillIndex = index; // 궁극기 선택 저장
+            else RainbowClickSkillIndex = index; // 클릭 스킬 선택 저장
+            NotifyChanged(); // 화면의 현재 선택과 효과 설명 갱신
+            return true; // 스킬 선택 승인
+        } // 무지개 스킬 선택 끝
+
         internal void FinishDebugEdit() // 개발 조정 후 실제 승패와 보드 입력 동기화
         { // 검증 변경 반영 시작
             if (Encounter == null) return; // 이전 전투 입력 제외
@@ -113,6 +129,7 @@ namespace ProjectP.Gameplay.Battle // 퍼즐과 전투 상태를 연결하는 �
             puzzle.ConnectionCanceled -= NotifyChanged; // 경로 취소 구독 해제
             puzzle.TurnPassed -= BeginPlayerAction; // 턴 넘기기 구독 해제
             puzzle.EffectsResolved -= OnEffectsResolved; // 경로 효과 구독 해제
+            puzzle.RainbowSkillActivated -= OnRainbowSkillActivated; // 무지개 스킬 발동 구독 해제
             puzzle.PlayerActionCompleted -= FinishPlayerAction; // 보드 처리 완료 구독 해제
         } // 전투 입력 구독 해제 끝
 
@@ -188,6 +205,17 @@ namespace ProjectP.Gameplay.Battle // 퍼즐과 전투 상태를 연결하는 �
             if (afterHp < beforeHp) GameServices.Audio?.PlayCue(GameSound.Attack); // 적이 실제 피해를 받은 경로 확정의 공격음
             NotifyChanged(); // 즉시 처치와 대상 전환 표시
         } // 보석 효과 적용 끝
+
+        private void OnRainbowSkillActivated(bool ultimate) // 확정된 무지개 보석의 전투 효과 처리
+        { // 무지개 스킬 실행 시작
+            var active = Encounter; // 효과를 받을 현재 조우
+            if (active?.Turns.Phase != BattleTurnPhase.ResolvingPlayer) return; // 확정된 플레이어 행동 단계 확인
+            var skill = ultimate ? RainbowGemSkills.UltimateSkills[RainbowUltimateSkillIndex] // 세 보석 연결의 궁극기 선택
+                : RainbowGemSkills.ClickSkills[RainbowClickSkillIndex]; // 한 보석 클릭의 일반 스킬 선택
+            skill.ApplyTo(active, Party.MainStats); // 메인의 능력치와 선택한 부가 효과 적용
+            GameServices.Audio?.PlayCue(GameSound.Skill); // 무지개 스킬 발동 효과음
+            NotifyChanged(); // 공격과 부가 효과를 현재 화면에 반영
+        } // 무지개 스킬 실행 끝
 
         private void FinishPlayerAction() // 낙하·보충과 턴 넘기기가 끝난 시점
         { // 플레이어 행동 종료 처리

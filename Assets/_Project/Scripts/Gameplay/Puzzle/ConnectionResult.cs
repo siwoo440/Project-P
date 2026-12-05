@@ -24,6 +24,7 @@ namespace ProjectP.Gameplay.Puzzle
         /// <summary>최대 개수(행동력)에 도달함. 기획서 5.4 — 7일차부터 행동력이 최대 개수가 된다.</summary>
         LimitReached, // 현재 턴 행동력 한도 도달
 
-        Locked // 적 스킬로 잠긴 보석
+        Locked, // 적 스킬로 잠긴 보석
+        IncompatibleGem // 무지개 경로에 다른 종류 추가 또는 일반 경로에 무지개 추가
     }
 }

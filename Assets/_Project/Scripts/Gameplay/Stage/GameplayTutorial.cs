@@ -21,7 +21,7 @@ namespace ProjectP.Gameplay.Stage // 조작 안내 영역
         private bool recordActions; // 첫 스테이지 조작을 기록할 상태
         private int previousLength; // 되돌리기 판별용 최근 경로 길이
         private bool resolving; // 낙하를 기다리는 확정 경로
-        private bool createsSpecial; // 보충을 마친 뒤 표시할 강화 생성 여부
+        private GemType? createdGem; // 보충을 마친 뒤 표시할 보석 종류
         private bool wasFever; // 같은 피버의 연속 턴에서 발동 재표시 제한
 
         private static readonly (TutorialAction Action, string Hint)[] Lessons = // 조작 순서와 사용 방법
@@ -116,13 +116,14 @@ namespace ProjectP.Gameplay.Stage // 조작 안내 영역
         { // 확정 처리 시작
             previousLength = 0; // 다음 조작의 비교값 초기화
             resolving = true; // 턴 넘기기와 다른 보드 변경을 기록
-            Record(TutorialAction.Connect); // 실제 유효 경로 확정 기록
-            ShowFeedback($"보석 {path.Count}개 확정 · 제거 중"); // 지워지는 보석 수 표시
+            if (path.Count > 1) Record(TutorialAction.Connect); // 단독 클릭과 구분한 연결 기록
+            var isRainbow = puzzle.Board[path[0]] == GemType.Rainbow; // 무지개 스킬 경로 확인
+            ShowFeedback(isRainbow ? path.Count == 1 ? "무지개 클릭 스킬" : "무지개 필살기" : $"보석 {path.Count}개 확정 · 제거 중"); // 확정한 행동의 피드백
         } // 확정 처리 끝
 
         private void OnEffectsResolved(EffectSummary summary) // 강화 보석의 발동과 생성 정보
         { // 특수 효과 감지 시작
-            createsSpecial = summary.CreatedSpecial.HasValue; // 낙하와 보충 이후 기록할 생성 여부
+            createdGem = summary.CreatedSpecial; // 낙하와 보충 이후 표시할 보석 종류
             foreach (var effect in summary.Events) // 경로에서 발동한 효과 원인 확인
             { // 강화 보석 효과 조회 시작
                 if (effect.Source != EffectSource.Special) continue; // 일반 및 연속 강화 효과 제외
@@ -135,9 +136,15 @@ namespace ProjectP.Gameplay.Stage // 조작 안내 영역
         { // 보충 완료 피드백 시작
             if (!resolving) return; // 경로 처리 없는 턴 넘기기 제외
             resolving = false; // 확정 경로의 처리 종료
-            if (createsSpecial) Record(TutorialAction.Special); // 최종 보드의 강화 보석 생성 기록
-            ShowFeedback(createsSpecial ? "보충 완료 · 강화 보석 생성" : "보충 완료"); // 입력 전환에 맞춘 보충 결과 표시
-            createsSpecial = false; // 다음 경로의 생성 여부 초기화
+            if (createdGem.HasValue && createdGem != GemType.Rainbow) Record(TutorialAction.Special); // 실제 강화 보석 생성만 튜토리얼 완료 기록
+            var result = createdGem switch // 생성한 보석에 따른 안내 문구
+            { // 안내 문구 선택 시작
+                GemType.Rainbow => "보충 완료 · 무지개 보석 생성", // 일곱 개 연결의 무지개 보상
+                null => "보충 완료", // 새 강화 보석이 없는 경우
+                _ => "보충 완료 · 강화 보석 생성" // 기존 강화 보석 결과
+            }; // 안내 문구 선택 끝
+            ShowFeedback(result); // 최종 보드 상태 피드백
+            createdGem = null; // 다음 경로의 생성 기록 초기화
         } // 보충 완료 피드백 끝
 
         private void OnTurnPassed() // 보석 사용 없이 실제 턴 소비

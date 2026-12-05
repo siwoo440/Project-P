@@ -93,6 +93,7 @@ namespace ProjectP.Gameplay.Puzzle
         /// 피해·회복·지연은 받는 쪽(전투·퍼즐 테스트)이 적용한다. 균형 보너스는 PuzzleManager가 다음 턴 행동력에 바로 반영한다.
         /// </summary>
         public event Action<EffectSummary> EffectsResolved;
+        public event Action<bool> RainbowSkillActivated; // 무지개 클릭과 필살기 연결의 전투 발동 알림
 
         /// <summary>새 턴이 시작될 때 턴 번호와 함께 호출된다.</summary>
         public event Action<int> TurnStarted;
@@ -259,28 +260,31 @@ namespace ProjectP.Gameplay.Puzzle
         }
 
         /// <summary>보드 안에서 최소 개수 이상으로 놓은 경로만 확정한다.</summary>
-        public void EndConnection(bool outsideBoard) // 보드 경계를 기준으로 연결 종료
+        public void EndConnection(bool outsideBoard, bool allowSingleRainbow = false) // 점유 경계와 보석 종류에 따른 확정
         {
             if (!CanAct || path == null || !path.IsActive) return; // 유효한 입력 경로 확인
+            var isRainbow = path.IsRainbow; // 일반 보석 효과와 무지개 스킬 구분
 
-            switch (PuzzleTurn.DecideRelease(path.Count, path.MinLength, outsideBoard)) // 보드 안 최소 연결만 확정
-            {
-                case ReleaseOutcome.Canceled:
-                    path.Cancel();
-                    ConnectionCanceled?.Invoke();
-                    break;
+            if (outsideBoard || !path.TryConfirm(out var confirmed, allowSingleRainbow)) // 경계 안 확정과 무지개 클릭 검증
+            { // 미완성 경로 취소 시작
+                CancelConnection(); // 보석과 턴을 유지하는 전체 경로 취소
+                return; // 취소된 입력의 이후 처리 생략
+            } // 미완성 경로 취소 끝
 
-                case ReleaseOutcome.Confirmed:
-                    path.TryConfirm(out var confirmed);
-                    turn.MarkActed();
-                    IsResolving = true; // 효과 전달 중 새로운 턴이나 입력 방지
-                    GameServices.Audio?.PlayCue(GameSound.GemConfirm); // 유효 연결의 확정 효과음
-                    ConnectionConfirmed?.Invoke(confirmed);
-                    var summary = ApplyEffects(confirmed);
-                    turn.ChargeFever(confirmed.Count, summary.ComboCount); // 확정 경로의 피버 게이지 충전
-                    Resolve(confirmed, summary.CreatedSpecial);
-                    break;
-            }
+            turn.MarkActed(); // 일반 연결과 같은 플레이어 턴 소비
+            IsResolving = true; // 새로운 턴이나 입력 방지
+            GameServices.Audio?.PlayCue(GameSound.GemConfirm); // 확정 효과음
+            ConnectionConfirmed?.Invoke(confirmed); // 전투에 실제 행동 시작 알림
+            if (isRainbow) // 단독 클릭 또는 필살기 경로 확인
+            { // 무지개 스킬 처리 시작
+                RainbowSkillActivated?.Invoke(confirmed.Count == ConnectionPath.RainbowUltimateLength); // 선택한 클릭 스킬 또는 필살기 발동
+                Resolve(confirmed, null); // 사용한 무지개 보석만 제거하고 보충
+                return; // 일반 보석 피해와 피버 충전 중복 방지
+            } // 무지개 스킬 처리 끝
+
+            var summary = ApplyEffects(confirmed); // 일반 보석 경로의 순서대로 효과 적용
+            turn.ChargeFever(confirmed.Count, summary.ComboCount); // 확정 경로의 피버 게이지 충전
+            Resolve(confirmed, summary.CreatedSpecial); // 일반 제거와 새 강화·무지개 보석 낙하 처리
         }
 
         public void PassTurn() // 보드 갱신 없는 턴 넘기기
@@ -326,7 +330,7 @@ namespace ProjectP.Gameplay.Puzzle
 
         /// <summary>
         /// 사용한 보석을 없애고 남은 보석을 내린 뒤 위에서 새 보석을 채운다. 기획서 5.1
-        /// 5연속 이상이면 경로 마지막 칸은 없애지 않고 그 종류의 특수 보석으로 바꾼다(기획서 5.6). 특수 보석도 아래로 떨어진다.
+        /// 5연속 이상은 강화, 7연속 이상은 무지개 하나를 마지막 칸에 생성하고 같은 순서로 낙하.
         /// </summary>
         private void Resolve(IReadOnlyList<BoardPosition> used, GemType? createdSpecial)
         {
@@ -339,7 +343,7 @@ namespace ProjectP.Gameplay.Puzzle
                 var last = used[used.Count - 1];
                 removed = used.Take(used.Count - 1).ToList();
                 Board[last] = createdSpecial.Value;
-                Board.SetSpecial(last, true);
+                Board.SetSpecial(last, createdSpecial.Value != GemType.Rainbow); // 무지개는 고유 이미지로 표시하는 새 속성
                 created = last;
             }
 

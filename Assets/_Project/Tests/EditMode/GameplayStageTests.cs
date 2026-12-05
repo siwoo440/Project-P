@@ -11,6 +11,8 @@ using TMPro; // 실제 Gameplay 제목 표시
 using UnityEditor; // 플레이 모드 재로딩에 유지할 테스트 경로
 using UnityEditor.SceneManagement; // 테스트 시작 씬 선택
 using UnityEngine; // 씬 화면 오브젝트
+using UnityEngine.InputSystem; // 실제 키보드 단축키 입력
+using UnityEngine.InputSystem.LowLevel; // F5 누름과 뗌 상태 이벤트
 using UnityEngine.SceneManagement; // Gameplay 씬 유지 여부
 using UnityEngine.TestTools; // Unity Play 전환
 using UnityEngine.UI; // 실제 보상·재도전 버튼
@@ -94,6 +96,9 @@ namespace ProjectP.Tests.EditMode // 스테이지 화면 검증 영역
             Assert.AreEqual(3, session.party.passives.Count); // 실제로 편성한 패시브 캐릭터 수
             Assert.AreEqual("CH006", session.party.passives[0].characterId); // 허브에서 확정한 변경을 Gameplay로 전달
             Assert.AreEqual("SKILL_CH006_01", session.party.passives[0].skillId); // 지정 캐릭터의 실제 대표 스킬 전달
+            var magePortrait = GameObject.Find("GameplaySkill2").transform.Find("Portrait").GetComponent<Image>(); // 탐험에서 마법 공격과 함께 나타나는 초상
+            Assert.IsTrue(magePortrait.enabled); // 실제 스킬 슬롯에 초상 표시
+            Assert.AreEqual("CH006_Portrait", magePortrait.sprite.name); // 선택한 CH006의 기존 초상 그림
             Assert.That(session.mainCurrentHp, Is.GreaterThan(87)); // 편성 최대 체력으로 정상 진입
             session.mainCurrentHp = 87; // 이 테스트에서 패배를 재현할 메인 진입 체력
             Assert.IsFalse(GameServices.Game.HasPendingSession); // 전역 매니저의 전달 슬롯 비우기
@@ -738,21 +743,21 @@ namespace ProjectP.Tests.EditMode // 스테이지 화면 검증 영역
                 Assert.IsTrue(StageEntry.TryCreate(database, save, stageIds[index], out var session, out var feedback), feedback); // 정식 규칙으로 신규 입장 세션 생성
                 Assert.IsTrue(StageEntry.TryEnter(session, true, out feedback), feedback); // 실제 신규 도전 저장과 씬 전환
                 yield return WaitForScene(SceneNames.Gameplay); // 탐험 상태와 공통 HUD 준비
-                Assert.IsNull(GameObject.Find("BattleBackground"), "탐험에서는 전투 배경을 표시하지 않습니다."); // 전투 전용 그림 숨김 확인
+                AssertStageArt(expectedArt[index]); // 첫 탐험 방에서 현재 스테이지 그림 표시
                 var stage = Object.FindFirstObjectByType<GameplayUIController>().Stage; // 실제 씬의 방 진행 상태
                 MoveThroughHudToBattle(stage); // 정식 이동 버튼으로 전투 방 진입
-                AssertBattleArt(expectedArt[index]); // 전투 HUD 뒤의 실제 스테이지 그림 확인
+                AssertStageArt(expectedArt[index]); // 전투에서도 같은 스테이지 그림 확인
             } // 개별 스테이지의 배경 확인 끝
 
             yield return ResumeFromDisk(); // 타이틀과 허브에서 저장된 두 번째 전투 이어하기
-            AssertBattleArt("02-mistwood-marsh"); // 저장된 스테이지에 고정된 배경 복원
+            AssertStageArt("02-mistwood-marsh"); // 저장된 스테이지에 고정된 배경 복원
             yield return new ExitPlayMode(); // 전투 배경 씬 검사 종료
         } // 스테이지별 전투 배경 검사 끝
 
-        private static void AssertBattleArt(string expected) // 활성화된 배경 이미지의 실제 화면 속성 확인
+        private static void AssertStageArt(string expected) // 활성화된 스테이지 배경의 실제 화면 속성 확인
         { // 배경 이미지 검사 시작
-            var background = GameObject.Find("BattleBackground"); // 정식 씬에서 보이는 전투 전용 이미지
-            Assert.IsNotNull(background, "전투 중 스테이지 배경이 표시되어야 합니다."); // 그림 오브젝트나 활성화가 누락된 경우 검출
+            var background = GameObject.Find("BattleBackground"); // 정식 씬에서 보이는 탐험·전투 그림
+            Assert.IsNotNull(background, "스테이지 배경이 표시되어야 합니다."); // 그림 오브젝트나 활성화가 누락된 경우 검출
             var art = background.GetComponent<Image>(); // UI에 실제로 출력할 그림
             Assert.IsNotNull(art.sprite); // 스테이지 에셋에 연결된 그림 확인
             Assert.AreEqual(expected, art.sprite.name); // 정해진 스테이지 그림의 정확한 선택
@@ -819,7 +824,10 @@ namespace ProjectP.Tests.EditMode // 스테이지 화면 검증 영역
             var overlay = GameObject.Find("BoardLock"); // 잠긴 보드를 덮는 회색 화면
             Assert.IsNotNull(overlay, "탐험에서는 다음 행동을 표시하는 회색 화면이 필요합니다."); // 탐험의 회색 안내 표시 확인
             Assert.AreEqual(board.position.x, actionBar.position.x, 0.1f); // 실제 보드 가운데와 행동력 표시 정렬
-            Assert.AreEqual(1f, overlay.GetComponent<Image>().color.a); // 보석판을 완전히 덮는 불투명도
+            var lockArt = overlay.GetComponent<Image>(); // 보드 위에 적용한 반투명 가림막 그림
+            Assert.AreEqual("board_lock_frosted", lockArt.sprite.name); // 새 회색 가림막 이미지 연결
+            Assert.That(lockArt.color.a, Is.InRange(0.1f, 0.9f)); // 가림막의 투명도와 안내 대비 유지
+            Assert.IsTrue(lockArt.raycastTarget); // 안내 중 입력 차단 유지
             Assert.That(overlay.GetComponentInChildren<TMP_Text>().text, Does.Contain("이동할 방")); // 잠긴 이유와 다음 이동 안내
 
             var stage = Object.FindFirstObjectByType<GameplayUIController>().Stage; // 정식 배치와 현재 상태
@@ -872,6 +880,7 @@ namespace ProjectP.Tests.EditMode // 스테이지 화면 검증 영역
             } // 방향 아이콘 검사 끝
             var minimap = (RectTransform)GameObject.Find("GameplayMinimap").transform; // 우측 상단 정사각형 지도
             Assert.AreEqual(minimap.rect.width, minimap.rect.height, 0.1f); // 미니맵의 정사각형 크기
+            Assert.AreEqual(132f * 1.4f, minimap.rect.width, 0.1f); // 기존 미니맵의 1.4배 크기
             Assert.AreEqual(Vector2.one, minimap.anchorMax); // 화면 오른쪽 위 고정
             var mapGraphic = minimap.GetComponentInChildren<GameplayMinimapView>(); // 실제 미니맵 도형을 그리는 컴포넌트
             Assert.IsNotNull(mapGraphic.GetComponent<CanvasRenderer>()); // 실제 씬에 저장된 미니맵 렌더러 확인
@@ -887,6 +896,307 @@ namespace ProjectP.Tests.EditMode // 스테이지 화면 검증 영역
             Assert.AreEqual(4, session.currentRoomIndex); // 아래 방에 실제 도착
             yield return new ExitPlayMode(); // 탐험 UI 씬 검증 종료
         } // 방향과 미니맵 검사 끝
+
+        [UnityTest] // 출시 씬의 Drive 보석 그림과 독립 선택 효과 검증
+        public IEnumerator Gameplay_DisplaysDriveArtworkAndSelectionEffect() // Drive 그림이 실제 보석 연결에 반응하는지 확인
+        { // 게임 에셋 표시 검사 시작
+            EditorSceneManager.OpenScene("Assets/_Project/Scenes/00_Boot.unity"); // 실제 리소스 초기화 시작
+            yield return new EnterPlayMode(); // 정식 게임 서비스 준비
+            yield return WaitForScene(SceneNames.Title); // 타이틀 씬의 새 게임 버튼 준비
+            var newGame = GameObject.Find("NewGameButton").GetComponent<Button>(); // 새 디자인을 표시하는 실제 버튼
+            Assert.AreEqual("primary-button", ((Image)newGame.targetGraphic).sprite.name); // Drive 버튼 이미지가 기본 진입 화면에 연결
+            InitializeIsolatedProfile(); // 플레이어 저장과 분리한 검증 슬롯
+            var database = GameServices.Data.Database; // 실제 정식 게임의 에셋 묶음
+            Assert.IsTrue(StageEntry.TryCreate(database, GameServices.Save.Data, "STAGE_PROTO_01", out var session, out var feedback), feedback); // 첫 스테이지 진입 준비
+            Assert.IsTrue(StageEntry.TryEnter(session, true, out feedback), feedback); // 정식 전투·탐험 씬 열기
+            yield return WaitForScene(SceneNames.Gameplay); // 공통 전투 화면 초기화
+            var hud = Object.FindFirstObjectByType<GameplayUIController>(); // 실제 전투 화면 연결
+            MoveThroughHudToBattle(hud.Stage); // 실제 화살표 버튼으로 전투 진입
+            var puzzle = Object.FindFirstObjectByType<PuzzleManager>(); // 실제 보석과 선택 처리를 실행하는 보드
+            var position = new BoardPosition(0, 0); // 연결을 시작할 첫 칸
+            var gem = puzzle.Board[position].ToString().ToLowerInvariant(); // 첫 칸의 실제 보석 종류
+            var cell = GameObject.Find("Board").transform.Find("Cell 0,0"); // 퍼즐판에서 첫 보석을 렌더하는 오브젝트
+            Assert.AreEqual($"gem_{gem}_base", cell.Find("Icon").GetComponent<Image>().sprite.name); // 종류에 맞는 Drive 기본 보석 그림
+            var impact = cell.Find("Outline").GetComponent<Image>(); // 별도로 그리는 선택 효과 레이어
+            Assert.IsFalse(impact.enabled); // 선택하기 전 효과 숨김
+            Assert.IsTrue(puzzle.BeginConnection(position)); // 실제 보드 입력으로 첫 보석 선택
+            Assert.IsTrue(impact.enabled); // 해당 칸에서 효과만 켜짐
+            Assert.AreEqual($"gem_{gem}_selection", impact.sprite.name); // 기본 보석과 다른 선택용 투명 이미지 사용
+            puzzle.EndConnection(true); // 실제 보드 밖 놓기로 입력 취소
+            Assert.IsFalse(impact.enabled); // 선택이 풀리면 효과 숨김
+            var view = GameObject.Find("Board").GetComponent<BoardView>(); // 실제 퍼즐판 보석 표현 컴포넌트
+            var enhanced = cell.Find("SpecialRing").GetComponent<Image>(); // 일반 보석 위에 겹치는 강화 전용 이미지
+            Assert.IsFalse(enhanced.enabled); // 일반 보석에는 강화 표시 없음
+            puzzle.Board.SetSpecial(position, true); // 실제 보석의 강화 상태 설정
+            view.Render(puzzle.Board, database.GetGem); // 현재 상태로 보석판 다시 표시
+            Assert.IsTrue(enhanced.enabled); // 강화 보석이 된 칸에만 그림 표시
+            Assert.AreEqual("gem_enhanced_frame", enhanced.sprite.name); // 별도로 제작한 금빛 프레임 연결
+            puzzle.Board.SetSpecial(position, false); // 다시 보통 보석 상태로 복원
+            view.Render(puzzle.Board, database.GetGem); // 일반 상태의 테두리 숨김 확인
+            Assert.IsFalse(enhanced.enabled); // 상태가 없어졌을 때 기존 표시 제거
+            var card = (RectTransform)GameObject.Find("BoardCard").transform; // 보석판과 배경의 공통 좌표 기준
+            var frame = card.Find("Body").GetComponent<Image>(); // 실제 퍼즐판의 장식 프레임
+            var board = (RectTransform)cell.parent; // 끝줄과 끝 칸을 포함한 전체 보석판
+            Assert.AreEqual("board-shell", frame.sprite.name); // 정식 전투에 연결된 Drive 프레임 확인
+            Assert.AreEqual(Image.Type.Sliced, frame.type); // 프레임 모서리가 보드 크기에 따라 늘어나지 않는 설정
+            Assert.That(frame.rectTransform.rect.width, Is.GreaterThan(card.rect.width)); // 프레임 그림 가로 확장
+            Assert.That(frame.rectTransform.rect.height, Is.GreaterThan(card.rect.height)); // 프레임 그림 세로 확장
+            var border = frame.sprite.border / (frame.pixelsPerUnit * frame.pixelsPerUnitMultiplier); // 화면 크기 기준의 각 테두리 두께
+            var min = frame.rectTransform.rect.min + new Vector2(border.x, border.y); // 테두리 안쪽의 왼쪽 아래 좌표
+            var max = frame.rectTransform.rect.max - new Vector2(border.z, border.w); // 테두리 안쪽의 오른쪽 위 좌표
+            Assert.That(min.x, Is.LessThan(board.rect.xMin)); // 가장 왼쪽 보석을 감싸는 내부 여유
+            Assert.That(min.y, Is.LessThan(board.rect.yMin)); // 가장 아래 보석을 감싸는 내부 여유
+            Assert.That(max.x, Is.GreaterThan(board.rect.xMax)); // 가장 오른쪽 보석을 감싸는 내부 여유
+            Assert.That(max.y, Is.GreaterThan(board.rect.yMax)); // 가장 위의 보석을 감싸는 내부 여유
+            yield return new ExitPlayMode(); // 두 정식 씬의 에셋 적용 검증 종료
+        } // 게임 에셋 표시 검사 끝
+
+        [UnityTest] // 정식 전투 씬의 턴 숫자와 세로 피버 패널 검증
+        public IEnumerator Gameplay_ShowsTurnSpritesAndFillsFeverUpward() // 턴 변경과 보석 경로의 피버 충전 재현
+        { // 전투 진행 HUD 검사 시작
+            EditorSceneManager.OpenScene("Assets/_Project/Scenes/00_Boot.unity"); // 정식 서비스 초기화 씬
+            yield return new EnterPlayMode(); // 실제 게임 실행 시작
+            yield return WaitForScene(SceneNames.Title); // 타이틀과 데이터 준비 대기
+            InitializeIsolatedProfile(); // 검증 중 실제 플레이어 저장 보호
+            GameServices.Save.Settings.reduceMotion = false; // 충전 완료와 피버 발동 사이의 낙하 연출 확인
+            Assert.IsTrue(StageEntry.TryCreate(GameServices.Data.Database, GameServices.Save.Data, "STAGE_PROTO_01", out var session, out var feedback), feedback); // 첫 스테이지 세션 구성
+            session.tempCurrency = 37; // 공용 숫자 이미지의 두 자리 재화 검증값
+            foreach (var room in session.map.rooms) // 피버 소모까지 반복할 전투 상대 지정
+            { // 검증 전투 상대 설정 시작
+                if (room.IsBattle) room.enemyIds = new List<string> { "EN001" }; // 전투 종료 없이 턴을 넘길 단일 적
+            } // 검증 전투 상대 설정 끝
+            Assert.IsTrue(StageEntry.TryEnter(session, true, out feedback), feedback); // 정식 Gameplay 씬 열기
+            yield return WaitForScene(SceneNames.Gameplay); // 최초 탐험 상태 준비
+            Assert.IsNull(GameObject.Find("GameplayTurnPanel")); // 이동 화면에서는 전투 턴 표시 숨김
+            var hud = Object.FindFirstObjectByType<GameplayUIController>(); // 실제 전투 상태와 HUD
+            MoveThroughHudToBattle(hud.Stage); // 실제 이동 버튼으로 전투 시작
+
+            var header = GameObject.Find("GameplayHeader").transform; // 빨간 영역의 상단 HUD 부모
+            var turn = header.Find("GameplayTurnPanel"); // 실제 전투 턴 패널
+            Assert.IsNotNull(turn, "전투 턴은 상단 중앙 패널에 표시합니다."); // 상단 패널 연결 확인
+            Assert.IsTrue(turn.gameObject.activeInHierarchy); // 전투 상태에서 패널 노출
+            Assert.AreEqual(0f, ((RectTransform)turn).anchoredPosition.x, 0.1f); // 상단 중앙의 턴 패널
+            var digits = turn.Find("Digits"); // 숫자 이미지가 배치되는 영역
+            Assert.AreEqual("TurnDigit1", digits.GetComponentInChildren<Image>().sprite.name); // 텍스트와 별개인 첫 턴 숫자 스프라이트
+            Assert.IsNull(header.Find("GameplayObjective")); // 일반 상단 화면의 내부 스테이지 정보 제거
+            var currency = header.Find("GameplayCurrencyValue").GetComponentsInChildren<Image>(); // 재화에 실제로 표시되는 숫자 그림
+            Assert.AreEqual(2, currency.Length); // 현재 재화의 두 자리 수
+            Assert.AreEqual("TurnDigit3", currency[0].sprite.name); // 공용 숫자 이미지로 표시한 십의 자리
+            Assert.AreEqual("TurnDigit7", currency[1].sprite.name); // 공용 숫자 이미지로 표시한 일의 자리
+
+            var boardCard = GameObject.Find("BoardCard").transform; // 파란 영역 바로 왼쪽의 보드
+            var fever = (RectTransform)boardCard.Find("GameplayFeverPanel"); // 보드 오른쪽 세로형 피버 패널
+            Assert.IsNotNull(fever, "피버는 퍼즐판 오른쪽에 표시합니다."); // 정식 피버 패널 연결 확인
+            Assert.That(fever.anchoredPosition.x, Is.GreaterThan(((RectTransform)boardCard).rect.xMax)); // 보드의 오른쪽 위치
+            var fill = (RectTransform)fever.Find("FeverGauge/Fill"); // 세로 피버 게이지 채움 영역
+            var spectrum = fill.Find("FeverSpectrum"); // 막대의 무지개색 채움
+            var edge = boardCard.parent.Find("GameplayFeverEdge"); // 화면 가장자리의 무지개 효과
+            Assert.IsNotNull(spectrum, "세로 피버 채움에 무지개색이 필요합니다."); // 새 피버 막대 그래픽 확인
+            Assert.IsNotNull(edge, "실제 피버 발동을 표시할 화면 가장자리 효과가 필요합니다."); // 정식 전투 화면의 피버 효과 연결
+            Assert.IsFalse(edge.gameObject.activeInHierarchy); // 일반 턴에는 화면 가장자리 색 숨김
+            Assert.AreEqual(new Vector2(1f, 0f), fill.anchorMax); // 처음에는 높이만 비어 있는 게이지
+            Assert.AreEqual(Vector2.zero, fill.anchorMin); // 세로 게이지의 아래쪽 고정점
+
+            var puzzle = Object.FindFirstObjectByType<PuzzleManager>(); // 전투와 연결된 보석판
+            var a = new BoardPosition(0, 0); // 테스트 경로의 첫 칸
+            var b = new BoardPosition(0, 1); // 실제 가로로 이어지는 두 번째 칸
+            puzzle.Board[a] = GemType.Heal; // 적을 처치하지 않는 회복 경로 준비
+            puzzle.Board[b] = GemType.Heal; // 실제 피버 10을 쌓는 회복 보석 두 개
+            Assert.IsTrue(puzzle.BeginConnection(a)); // 실제 보드 조작 시작
+            Assert.AreEqual(ConnectionResult.Added, puzzle.ExtendConnection(b)); // 두 칸을 연결해 유효 경로 작성
+            puzzle.EndConnection(false); // 실제 경로 확정과 애니메이션 실행
+            var deadline = Time.realtimeSinceStartup + 10f; // 보석 처리 및 다음 턴 대기 상한
+            while (puzzle.IsResolving && Time.realtimeSinceStartup < deadline) yield return null; // 낙하·보충과 전투 턴 전환 대기
+            Assert.AreEqual(10, puzzle.FeverGauge); // 2개 보석을 확정해 충전한 게이지 수치
+            Assert.AreEqual(1f, fill.anchorMax.x, 0.001f); // 게이지 너비 유지
+            Assert.AreEqual(0.10f, fill.anchorMax.y, 0.001f); // 피버 충전이 아래에서 위로 10% 증가
+            Assert.AreEqual("TurnDigit2", digits.GetComponentInChildren<Image>().sprite.name); // 전투 진행에 따라 두 번째 턴 숫자 교체
+            var feverDigits = fever.Find("FeverValue").GetComponentsInChildren<Image>(); // 실제 충전량에 적용한 공용 숫자 그림
+            Assert.AreEqual(2, feverDigits.Length); // 충전량 10의 두 자리 표시
+            Assert.AreEqual("TurnDigit1", feverDigits[0].sprite.name); // 피버에도 같은 숫자 아틀라스 적용
+            Assert.AreEqual("TurnDigit0", feverDigits[1].sprite.name); // 피버의 일의 자리 확인
+            Assert.IsTrue(spectrum.gameObject.activeInHierarchy); // 충전된 세로 막대에 무지개색 표시
+            Assert.IsFalse(edge.gameObject.activeInHierarchy); // 아직 발동하지 않은 화면 가장자리 숨김
+
+            puzzle.SetBaseActionPoints(20); // 한 경로로 피버 최대치에 도달할 다음 턴 준비
+            ClickGameplay("GameplayBattlePass"); // 정식 입력으로 남은 플레이어 턴 넘김
+            for (var index = 0; index < 18; index++) // 90 이상을 충전할 인접한 회복 보석 경로
+            { // 긴 경로 연결 시작
+                var position = index < 12 ? new BoardPosition(0, index) : new BoardPosition(1, 23 - index); // 첫 줄과 돌아오는 두 번째 줄 연결
+                puzzle.Board[position] = GemType.Heal; // 적을 공격하지 않는 검증용 보석 종류
+                puzzle.Board.SetSpecial(position, false); // 피버 충전 경로의 강화 여부 고정
+                if (index == 0) Assert.IsTrue(puzzle.BeginConnection(position)); // 첫 보석 선택
+                else Assert.AreEqual(ConnectionResult.Added, puzzle.ExtendConnection(position)); // 정식 드래그 검사를 거쳐 다음 보석 연결
+            } // 긴 경로 연결 끝
+            puzzle.EndConnection(false); // 게이지를 최대치로 채우는 실제 경로 확정
+            Assert.AreEqual(100, puzzle.FeverGauge); // 피버 발동 대기까지 충전 확인
+            Assert.AreEqual(0, puzzle.FeverTurnsRemaining); // 보충 전에는 다음 플레이어 턴으로 전환하지 않음
+            Assert.IsFalse(edge.gameObject.activeInHierarchy); // 충전 완료 상태에서는 화면 효과를 아직 숨김
+            deadline = Time.realtimeSinceStartup + 10f; // 긴 경로의 제거와 보충을 기다릴 상한
+            while (puzzle.IsResolving && Time.realtimeSinceStartup < deadline) yield return null; // 다음 플레이어 턴 및 실제 피버 발동 대기
+            Assert.AreEqual(2, puzzle.FeverTurnsRemaining); // 피버가 열린 첫 턴 확인
+            Assert.IsTrue(edge.gameObject.activeInHierarchy); // 피버 발동과 동시에 나타나는 화면 무지개 효과
+            Assert.IsFalse(edge.GetComponent<Graphic>().raycastTarget); // 가장자리 효과에서 퍼즐과 HUD 입력 방해 방지
+            ClickGameplay("GameplayBattlePass"); // 피버의 첫 턴 소비
+            Assert.IsTrue(edge.gameObject.activeInHierarchy); // 남은 피버 턴에도 효과 표시
+            ClickGameplay("GameplayBattlePass"); // 피버의 마지막 턴 소비
+            Assert.AreEqual(0, puzzle.FeverTurnsRemaining); // 피버 종료 확인
+            Assert.IsFalse(edge.gameObject.activeInHierarchy); // 일반 턴으로 돌아오면 화면 효과 숨김
+            Assert.IsFalse(spectrum.gameObject.activeInHierarchy); // 초기화된 세로 게이지의 무지개 채움 숨김
+            yield return new ExitPlayMode(); // 정식 씬 패널 확인 종료
+        } // 전투 진행 HUD 검사 끝
+
+        [UnityTest] // 정식 씬의 F5 입력과 개발 정보 표시 확인
+        public IEnumerator Gameplay_F5TogglesDebugInfoAndTracksCurrentRoom() // 일반 화면과 개발자 창의 전환 확인
+        { // F5 디버그 검사 시작
+            EditorSceneManager.OpenScene("Assets/_Project/Scenes/00_Boot.unity"); // 게임의 정식 초기화
+            yield return new EnterPlayMode(); // 실제 키보드 입력과 씬 실행
+            yield return WaitForScene(SceneNames.Title); // 전역 게임 서비스 준비
+            InitializeIsolatedProfile(); // 검증 전용 플레이어 저장
+            Assert.IsTrue(StageEntry.TryCreate(GameServices.Data.Database, GameServices.Save.Data, "STAGE_PROTO_01", out var session, out var feedback), feedback); // 첫 스테이지의 실제 진행 준비
+            Assert.IsTrue(StageEntry.TryEnter(session, true, out feedback), feedback); // 정식 Gameplay 씬 진입
+            yield return WaitForScene(SceneNames.Gameplay); // 기본 탐험 화면 초기화
+
+            var header = GameObject.Find("GameplayHeader").transform; // 기존 스테이지 정보가 있던 왼쪽 헤더
+            Assert.IsNull(header.Find("GameplayObjective"), "기본 화면에 내부 스테이지와 방 문구가 없어야 합니다."); // 기존 좌상단 개발 문구 제거
+            Assert.IsNull(GameObject.Find("GameplayDebugPanel")); // 새 도전에 들어갈 때 디버그 창 숨김
+            var hud = Object.FindFirstObjectByType<GameplayUIController>(); // 실제 스테이지 진행 관리자
+            var originalInputSettings = InputSystem.settings; // 테스트가 끝나면 복원할 입력 설정
+            var originalHideFlags = originalInputSettings.hideFlags; // 입력 시스템의 기본 설정 수명 정책
+            var testInputSettings = Object.Instantiate(originalInputSettings); // 입력 설정 에셋을 보호할 복사본
+            Keyboard keyboard = null; // 테스트가 소유한 가상 키보드
+            try // 테스트 중 실패해도 입력 장치 정리
+            { // 디버그 창 입력 검증 시작
+                testInputSettings.backgroundBehavior = InputSettings.BackgroundBehavior.IgnoreFocus; // 창 포커스 검사 생략
+                testInputSettings.editorInputBehaviorInPlayMode = InputSettings.EditorInputBehaviorInPlayMode.AllDeviceInputAlwaysGoesToGameView; // 배치 모드 키보드 입력의 게임 전달
+                if (originalHideFlags == HideFlags.HideAndDontSave) originalInputSettings.hideFlags = HideFlags.DontSave; // 임시 기본 설정의 교체 중 자동 제거 방지
+                testInputSettings.hideFlags = HideFlags.DontSave; // 테스트 정리에서 설정 복사본 제거
+                InputSystem.settings = testInputSettings; // 테스트 동안만 가상 입력 설정 적용
+                keyboard = InputSystem.AddDevice<Keyboard>(); // F5 이벤트를 보낼 테스트 키보드
+                UpdateGameplayKeyboard(hud, keyboard, new KeyboardState(Key.F5)); // 가상 F5 상태로 실제 단축키 처리 호출
+                var panel = GameObject.Find("GameplayDebugPanel"); // F5로 연 개발자 창
+                Assert.IsNotNull(panel, "F5를 누르면 개발자 창이 열려야 합니다."); // 실제 입력 단축키 확인
+                var rect = (RectTransform)panel.transform; // 디버그 창의 화면 기준 위치
+                Assert.AreEqual(new Vector2(0f, 1f), rect.anchorMin); // 왼쪽 상단 고정점
+                Assert.AreEqual(rect.anchorMin, rect.anchorMax); // 화면 크기와 무관한 같은 기준점
+                var details = rect.Find("DebugDetails").GetComponent<TMP_Text>(); // 실제로 표시하는 개발 정보
+                Assert.That(details.text, Does.Contain(session.stageId)); // 숨겨진 스테이지 식별자 확인
+                Assert.That(details.text, Does.Contain("방 1")); // 최초 탐험의 현재 위치 확인
+                Assert.That(details.text, Does.Contain("맵 시드")); // 스테이지 재현 정보 표시
+                UpdateGameplayKeyboard(hud, keyboard, new KeyboardState(Key.F5)); // 다음 입력 프레임까지 F5 누름 유지
+                Assert.IsTrue(panel.activeInHierarchy); // 키를 계속 눌렀을 때 중복 전환 방지
+                UpdateGameplayKeyboard(hud, keyboard, new KeyboardState()); // F5를 뗀 상태에서 토글 유지 확인
+                Assert.IsTrue(panel.activeInHierarchy); // 키를 뗄 때 창이 닫히지 않는지 확인
+                MoveThroughHudToBattle(hud.Stage); // 이동 버튼을 눌러 실제 방으로 이동
+                Assert.That(details.text, Does.Contain("전투 턴 1")); // 창을 연 상태로 전투에 들어갈 때 새 정보 갱신
+                Assert.That(details.text, Does.Contain("보드 시드")); // 실제 전투의 퍼즐판 재현 정보 표시
+                UpdateGameplayKeyboard(hud, keyboard, new KeyboardState(Key.F5)); // F5를 한 번 더 눌러 닫기
+                Assert.IsFalse(panel.activeInHierarchy); // 일반 전투 화면으로 복귀
+            } // 디버그 창 입력 검증 끝
+            finally // 테스트 입력의 원래 환경 복원
+            { // 테스트 입력 정리 시작
+                if (keyboard != null) InputSystem.RemoveDevice(keyboard); // 테스트 전용 키보드 제거
+                InputSystem.settings = originalInputSettings; // 프로젝트의 입력 설정 복원
+                originalInputSettings.hideFlags = originalHideFlags; // 원래 설정의 수명 정책 복원
+                Object.Destroy(testInputSettings); // 임시 입력 설정 제거
+            } // 테스트 입력 정리 끝
+            yield return new ExitPlayMode(); // 정식 씬의 F5 검증 종료
+        } // F5 디버그 검사 끝
+
+        private static void UpdateGameplayKeyboard(GameplayUIController hud, Keyboard keyboard, KeyboardState state) // 창 포커스 없이 실제 단축키 처리 검증
+        { // 가상 키보드 프레임 시작
+            InputSystem.QueueStateEvent(keyboard, state); // 가상 키보드의 누름 또는 뗌 이벤트 예약
+            InputSystem.Update(); // 예약한 이벤트를 게임 입력 프레임에 반영
+            keyboard.MakeCurrent(); // 게임이 조회하는 현재 키보드 지정
+            var update = typeof(GameplayUIController).GetMethod("Update", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic); // 게임이 매 프레임 실행하는 메서드
+            update.Invoke(hud, null); // 가상 입력 프레임의 실제 F5 처리 실행
+        } // 가상 키보드 프레임 끝
+
+        [UnityTest] // 정식 씬에서 무지개 선택 UI와 일곱 개 경로 검증
+        public IEnumerator Gameplay_RainbowChoicesAndSevenGemSpawn() // 서로 다른 두 스킬 선택과 무지개 보석 생성
+        { // 무지개 보석 실사용 검사 시작
+            EditorSceneManager.OpenScene("Assets/_Project/Scenes/00_Boot.unity"); // 정식 서비스 초기화 시작
+            yield return new EnterPlayMode(); // 실제 게임 씬 실행
+            yield return WaitForScene(SceneNames.Title); // 타이틀과 카탈로그 준비
+            InitializeIsolatedProfile(); // 기존 사용자 저장과 분리한 테스트 데이터
+            var database = GameServices.Data.Database; // 실제 게임 보석과 스테이지 데이터
+            Assert.IsTrue(StageEntry.TryCreate(database, GameServices.Save.Data, "STAGE_PROTO_01", out var session, out var feedback), feedback); // 첫 스테이지 신규 생성
+            Assert.IsTrue(StageEntry.TryEnter(session, true, out feedback), feedback); // 정식 Gameplay 진입
+            yield return WaitForScene(SceneNames.Gameplay); // 첫 탐험과 선택 UI 준비
+            Assert.AreEqual("CH005", session.party.passives[0].characterId); // 새 게임 기본 편성의 마법 캐릭터
+            var portrait = GameObject.Find("GameplaySkill2").transform.Find("Portrait").GetComponent<Image>(); // 첫 입장의 마법 공격 슬롯 초상
+            Assert.IsTrue(portrait.enabled); // 기본 편성의 마법 공격 초상 활성화
+            Assert.AreEqual("CH005_HudPortrait", portrait.sprite.name); // 새로 제작한 기본 마법 공격 초상
+            Assert.IsNull(GameObject.Find("GameplayRainbowSkillsPanel")); // 기본 화면의 무지개 선택 창 숨김
+            ClickGameplay("GameplayRainbowSkillsOpen"); // 탐험에서 두 종류 스킬 선택 열기
+            Assert.IsNotNull(GameObject.Find("GameplayRainbowSkillsPanel")); // 실제로 열린 선택 화면
+            Canvas.ForceUpdateCanvases(); // 선택 카드의 화면 배치와 글자 영역 확정
+            for (var index = 1; index <= 5; index++) // 클릭 스킬과 필살기 전체 확인
+            { // 스킬 카드 검증 시작
+                VerifyRainbowSkillCard($"GameplayRainbowClickSkill{index}", $"rainbow_click_{index}"); // 클릭 스킬별 이미지와 문구
+                VerifyRainbowSkillCard($"GameplayRainbowUltimateSkill{index}", $"rainbow_ultimate_{index}"); // 필살기별 이미지와 문구
+            } // 스킬 카드 검증 끝
+            ClickGameplay("GameplayRainbowClickSkill5"); // 클릭 스킬의 마지막 후보 선택
+            ClickGameplay("GameplayRainbowUltimateSkill3"); // 필살기 세 번째 후보의 독립 선택
+            Assert.IsTrue(GameObject.Find("GameplayRainbowClickSkill5").transform.Find("Selected").gameObject.activeSelf); // 클릭 스킬 선택 표시
+            Assert.IsTrue(GameObject.Find("GameplayRainbowUltimateSkill3").transform.Find("Selected").gameObject.activeSelf); // 필살기 선택 표시
+            ClickGameplay("GameplayRainbowSkillsClose"); // 선택 결과를 유지한 상태로 닫기
+
+            var hud = Object.FindFirstObjectByType<GameplayUIController>(); // 실제 스테이지 조작 서비스
+            MoveThroughHudToBattle(hud.Stage); // 탐험에서 정식 전투로 이동
+            Assert.AreEqual("CH005_HudPortrait", portrait.sprite.name); // 전투 중에도 기본 마법 초상 표시
+            var puzzle = Object.FindFirstObjectByType<PuzzleManager>(); // 실제 플레이어 턴의 보드
+            Assert.AreEqual(0, database.GetGem(GemType.Rainbow).SpawnWeight); // 시작과 일반 보충의 무지개 확률 0
+            puzzle.SetBaseActionPoints(7); // 일곱 칸을 연결하는 검증용 기본 행동력
+            ClickGameplay("GameplayBattlePass"); // 다음 턴에 설정한 행동력 적용
+            const int row = 0; // 생성 후 낙하 위치가 일정한 맨 아래 줄
+            for (var column = 0; column < ChainBonus.RainbowSpawnLength; column++) // 인접한 같은 속성 일곱 개 설정
+            { // 검증 경로 연결 시작
+                var position = new BoardPosition(row, column); // 해당 회복 보석의 좌표
+                puzzle.Board[position] = GemType.Heal; // 적을 공격하지 않는 단일 속성
+                puzzle.Board.SetSpecial(position, false); // 새 강화 보석 수만 비교할 보통 상태
+                if (column == 0) Assert.IsTrue(puzzle.BeginConnection(position)); // 첫 회복 보석 선택
+                else Assert.AreEqual(ConnectionResult.Added, puzzle.ExtendConnection(position)); // 실제 경로 판정으로 인접 보석 추가
+            } // 검증 경로 연결 끝
+
+            Assert.AreEqual(GemType.Rainbow, puzzle.PreviewEffects().CreatedSpecial); // 놓기 전 무지개 보석 생성 예고
+            puzzle.EndConnection(false); // 실제 경로 확정과 보드 낙하
+            var deadline = Time.realtimeSinceStartup + 10f; // 낙하와 적 행동의 완료 제한
+            while (puzzle.IsResolving && Time.realtimeSinceStartup < deadline) yield return null; // 최종 화면 갱신 대기
+            Assert.IsFalse(puzzle.IsResolving); // 입력 처리 완료 확인
+            var landing = new BoardPosition(row, ChainBonus.RainbowSpawnLength - 1); // 마지막 칸에 새 보석 생성
+            Assert.AreEqual(GemType.Rainbow, puzzle.Board[landing]); // 보충 뒤 남은 무지개 보석
+            Assert.IsFalse(puzzle.Board.IsSpecial(landing)); // 강화 금빛 표시와 별개의 보석 속성
+            var cell = GameObject.Find($"Cell {landing.Row},{landing.Column}").transform; // 실제 낙하 이후 그려진 보석 칸
+            Assert.AreEqual("gem_rainbow", cell.Find("Icon").GetComponent<Image>().sprite.name); // 생성 전용 무지개 이미지의 실제 연결
+            var board = cell.parent.GetComponent<BoardView>(); // 실제 클릭 좌표와 렌더링을 계산하는 보드
+            var boardRect = (RectTransform)board.transform; // 보드 중심을 화면 좌표로 변환하는 영역
+            var (x, y) = board.Layout.CellCenter(landing); // 무지개 보석의 실제 칸 중심
+            var pointer = new UnityEngine.EventSystems.PointerEventData(UnityEngine.EventSystems.EventSystem.current) // 실제 보드 입력 이벤트
+            { // 무지개 클릭 포인터 설정 시작
+                position = RectTransformUtility.WorldToScreenPoint(null, boardRect.TransformPoint(boardRect.rect.center + new Vector2(x, y))), // 실제 보석에 정확히 놓인 포인터
+                button = UnityEngine.EventSystems.PointerEventData.InputButton.Left // 게임에서 사용하는 왼쪽 클릭
+            }; // 무지개 클릭 포인터 설정 끝
+            var input = board.GetComponent<BoardInput>(); // 플레이어와 같은 입력 진입점
+            input.OnPointerDown(pointer); // 실제 마우스 누름 처리
+            input.OnPointerUp(pointer); // 같은 칸에서 놓아 단독 클릭 확정
+            deadline = Time.realtimeSinceStartup + 10f; // 무지개 클릭 후 보충 완료 제한
+            while (puzzle.IsResolving && Time.realtimeSinceStartup < deadline) yield return null; // 클릭으로 사용한 보석 보충 대기
+            Assert.AreNotEqual(GemType.Rainbow, puzzle.Board[landing]); // 클릭으로 무지개 보석 한 개 소비 확인
+            yield return new ExitPlayMode(); // 정식 전투 검증 종료
+        } // 무지개 보석 실사용 검사 끝
+
+        private static void VerifyRainbowSkillCard(string name, string spriteName) // 카드의 아이콘과 문구 영역 확인
+        { // 카드 콘텐츠 검사 시작
+            var card = (RectTransform)GameObject.Find(name).transform; // 실제 목록에서 선택할 스킬 버튼
+            var icon = card.Find("SkillIcon").GetComponent<Image>(); // 기술별로 제작한 정사각 그림
+            Assert.AreEqual(spriteName, icon.sprite.name); // 실제 효과의 순서와 일치하는 이미지
+            Assert.AreEqual(icon.rectTransform.rect.width, icon.rectTransform.rect.height, 0.01f); // 정사각 아이콘 화면 비율
+            var description = card.Find("Description").GetComponent<TMP_Text>(); // 피해 범위와 부가 효과 문구
+            description.ForceMeshUpdate(); // 렌더링에 사용하는 줄바꿈과 글자 크기 계산
+            Assert.IsFalse(description.isTextOverflowing, name); // 고정된 카드 안에 설명 전체 표시
+            Assert.That(description.textInfo.lineCount, Is.InRange(1, 2), name); // 설명은 최대 두 줄까지 표시
+        } // 카드 콘텐츠 검사 끝
 
         private static int MapVertexCount(GameplayMinimapView minimap) // 실제 방문 지도에 그려지는 도형 검증
         { // 미니맵 정점 검사 시작

@@ -8,7 +8,8 @@ namespace ProjectP.Data
         Heal,       // 회복 - 메인 캐릭터 체력 회복
         Chaos,      // 혼돈 - 대상 적의 행동 카운트 +1 (행동 지연)
         Balance,    // 균형 - 다음 플레이어 턴 행동력 증가
-        Special     // 강화·특수 - 콤보 또는 스킬로 생성되는 확장 요소
+        Special,    // 강화·특수 - 콤보 또는 스킬로 생성되는 확장 요소
+        Rainbow     // 무지개 - 같은 속성 보석 일곱 개를 연결해 생성하는 보석
     }
 
     /// <summary>방 종류. 기획서 4.3</summary>

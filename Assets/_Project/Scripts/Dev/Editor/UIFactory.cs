@@ -211,8 +211,30 @@ namespace ProjectP.EditorTools
 
             var fade = root.gameObject.AddComponent<SelectableLabelFade>();
             Wire(fade, ("label", text));
+            ApplyDriveButtonArtwork(button, style); // 기본 버튼에 Drive 디자인 적용
             return button;
         }
+
+        public static bool ApplyDriveArtwork(Image image, string name) // 지정 UI의 원본 그림 교체
+        { // Drive 이미지 연결 시작
+            var sprite = AssetDatabase.LoadAssetAtPath<Sprite>($"Assets/_Project/Art/UI/Drive/{name}.png"); // Unity로 가져온 디자인 원본
+            if (sprite == null) return false; // 빠진 이미지에서는 기존 테마 표시 유지
+            image.sprite = sprite; // 실제 화면이 읽는 스프라이트 설정
+            image.color = Color.white; // PNG의 기존 색 보존
+            image.type = sprite.border == Vector4.zero ? UnityEngine.UI.Image.Type.Simple : UnityEngine.UI.Image.Type.Sliced; // 프레임은 모서리 비율을 보존하며 확장
+            image.pixelsPerUnitMultiplier = 1f; // 가져온 그림의 모서리 두께 사용
+            return true; // 지정 이미지 연결 완료
+        } // Drive 이미지 연결 끝
+
+        public void ApplyDriveButtonArtwork(Button button, ButtonStyle style) // 배치와 동작을 유지한 버튼의 디자인 적용
+        { // 버튼 이미지 적용 시작
+            if (style == ButtonStyle.Danger || button.targetGraphic is not Image body) return; // 위험 동작의 기존 색과 기타 버튼의 표현 유지
+            if (!ApplyDriveArtwork(body, style == ButtonStyle.Primary ? "primary-button" : "secondary-button")) return; // 기본 또는 보조 버튼 배경 선택
+            var border = button.transform.Find("Border"); // 기존 테마의 별도 외곽선
+            if (border != null) border.gameObject.SetActive(false); // 그림에 포함된 테두리만 표시
+            var label = button.transform.Find("Label").GetComponent<TMP_Text>(); // 버튼 위에 유지할 기존 문구
+            label.color = Theme.textPrimary; // 어두운 디자인 배경 위에서 글자를 밝게 표시
+        } // 버튼 이미지 적용 끝
 
         /// <summary>둥근 트랙·강조색 채움·원형 손잡이를 가진 슬라이더 (0~100 정수).</summary>
         public Slider Slider(string name, Transform parent, Vector2 size)

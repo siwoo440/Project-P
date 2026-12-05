@@ -134,6 +134,7 @@ namespace ProjectP.EditorTools
             var input = board.gameObject.AddComponent<BoardInput>(); // 드래그 상호작용 컴포넌트
             UIFactory.Wire(view, ("cellRoot", board), ("tileSprite", theme.gemTile), ("outlineSprite", theme.gemTileOutline), // 실제 보드 칸의 스타일
                 ("shadowSprite", theme.shadow), ("glowSprite", theme.glow)); // 보석 그림자와 강화 효과
+            UIFactory.Wire(view, ("enhancedGemSprite", AssetDatabase.LoadAssetAtPath<Sprite>("Assets/_Project/Art/UI/Drive/gem_enhanced_frame.png"))); // 강화 보석에만 표시할 전용 금빛 결정 그림
             SetColor(view, "specialColor", theme.accent); // 강화 보석 강조 색
             UIFactory.Wire(input, ("puzzle", puzzle), ("boardView", view)); // 입력으로 실제 퍼즐 상태 제어
             UIFactory.Wire(puzzle, ("boardView", view)); // 퍼즐 상태에서 실제 보드 그리기

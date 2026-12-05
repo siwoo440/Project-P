@@ -13,9 +13,11 @@ MonoBehaviour:
   m_Name: Story_CH04_Core
   m_EditorClassIdentifier: ProjectP.Runtime::ProjectP.Data.StoryData
   id: STORY_CH04_CORE
-  title: 제4지역 핵심 회복
-  illustration: {fileID: 21300000, guid: a24f3db8f57365740b42082422b44abf, type: 3}
+  title: "\uC81C4\uC9C0\uC5ED \uD575\uC2EC \uD68C\uBCF5"
+  illustration: {fileID: 21300000, guid: 68b4e3a68042431cb3a541252b533622, type: 3}
   completionFlag: STORY_CH04_CORE_COMPLETE
   pages:
-  - 파티가 남은 오염을 걷어 내고 지역의 핵심에 손을 댑니다.
-  - 네 번째 핵심이 안정되며 마지막 지역의 통로가 드러납니다.
+  - "\uD30C\uD2F0\uAC00 \uB0A8\uC740 \uC624\uC5FC\uC744 \uAC77\uC5B4 \uB0B4\uACE0
+    \uC9C0\uC5ED\uC758 \uD575\uC2EC\uC5D0 \uC190\uC744 \uB311\uB2C8\uB2E4."
+  - "\uB124 \uBC88\uC9F8 \uD575\uC2EC\uC774 \uC548\uC815\uB418\uBA70 \uB9C8\uC9C0\uB9C9
+    \uC9C0\uC5ED\uC758 \uD1B5\uB85C\uAC00 \uB4DC\uB7EC\uB0A9\uB2C8\uB2E4."

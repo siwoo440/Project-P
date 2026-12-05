@@ -15,6 +15,8 @@ namespace ProjectP.Data
         [SerializeField] private Color color = Color.white;
         [SerializeField] private Color iconColor = Color.white;
         [SerializeField] private Sprite icon;
+        [SerializeField] private Sprite boardArtwork; // 퍼즐판에 표시하는 배경 없는 보석 그림
+        [SerializeField] private Sprite selectionImpact; // 보석을 이을 때 표시하는 투명 효과
 
         [Tooltip("무작위 생성 가중치. 0이면 무작위로 나오지 않는다. 기획서 5.2 공란 → 5종 균등(20)으로 시작.")]
         [Min(0)] [SerializeField] private int spawnWeight = 20;
@@ -27,6 +29,8 @@ namespace ProjectP.Data
         public Color Color => color;
         public Color IconColor => iconColor;
         public Sprite Icon => icon;
+        public Sprite BoardArtwork => boardArtwork; // 새 퍼즐 그림을 선택할 원본
+        public Sprite SelectionImpact => selectionImpact; // 선택한 칸에 겹쳐 그리는 효과 원본
         public int SpawnWeight => spawnWeight;
         public float EffectCoefficient => effectCoefficient;
     }
