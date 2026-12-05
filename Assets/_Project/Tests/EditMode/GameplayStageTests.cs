@@ -431,6 +431,11 @@ namespace ProjectP.Tests.EditMode // 스테이지 화면 검증 영역
             Assert.IsTrue(StageEntry.IsUnlocked(GameServices.Data.Database.GetStage("STAGE_CH02_01"), saved)); // 실제 다음 챕터 입장 가능 처리
             CollectionAssert.Contains(saved.unlockedCharacterIds, "CH017"); // 새 캐릭터 보유 목록 등록
             Assert.AreEqual("SKILL_CH017_01", saved.characters.Find(progress => progress.characterId == "CH017").selectedSkillId); // 신규 캐릭터 편성과 스킬 강화의 기본 기록
+            Assert.IsFalse(saved.hasSuspendedSession); // 보스 클리어 확정 후 이어하기 기록 정리
+            ClickGameplay("GameplayClearedReturn"); // 실제 클리어 화면 버튼으로 허브 복귀
+            yield return WaitForScene(SceneNames.MainHub); // 정식 허브 화면의 진행 갱신 대기
+            Assert.That(GameObject.Find("HubStageProgress").GetComponent<TMP_Text>().text, Does.Contain("1 / 25")); // 돌아온 허브에서 실제 클리어 수 표시
+            Assert.That(GameObject.Find("HubRosterProgress").GetComponent<TMP_Text>().text, Does.Contain("17")); // 첫 해금 후보가 보유 목록에 추가
             yield return new ExitPlayMode(); // 보스 정식 씬 검증 종료
         } // 첫 보스 화면 통합 검사 끝
 
@@ -530,6 +535,54 @@ namespace ProjectP.Tests.EditMode // 스테이지 화면 검증 영역
             Assert.IsFalse(GameServices.Save.Settings.rightClickCancels); // 마우스 조작 설정 유지
             yield return new ExitPlayMode(); // 옵션 통합 검증 종료
         } // 정식 옵션 검사 끝
+
+        [UnityTest] // 실제 조우 두 번과 자동 저장 흐름으로 반액 지급 검증
+        public IEnumerator Gameplay_RespawnPaysHalfExactlyOnceAndKeepsItAcrossResume() // 재등장과 보상 중복 방지 통합 검증
+        { // 동일 방 재등장 검사 시작
+            EditorSceneManager.OpenScene("Assets/_Project/Scenes/00_Boot.unity"); // 실제 Boot와 저장 서비스 사용
+            yield return new EnterPlayMode(); // 정식 게임 흐름 실행
+            yield return WaitForScene(SceneNames.Title); // 타이틀 화면 준비 대기
+            InitializeIsolatedProfile(); // 실제 사용자 데이터와 분리한 저장 경로
+            GameServices.Save.Data.hubPartyIds = new List<string> { "CH001", "CH006", "CH009", "CH013" }; // 기존 대표 편성
+            GameServices.Save.Data.clearedStageIds.Add("STAGE_PROTO_01"); // 첫 스테이지의 재도전 진입
+            Assert.IsTrue(GameServices.Scenes.Load(SceneNames.MainHub)); // 스테이지 선택을 위한 허브 진입
+            yield return WaitForScene(SceneNames.MainHub); // 실제 입장 조작 대기
+            EnterStageFromCatalog(); // 공개 버튼으로 첫 스테이지 진입
+            yield return WaitForScene(SceneNames.Gameplay); // 세션과 보드 준비 대기
+            var stage = Object.FindFirstObjectByType<GameplayUIController>().Stage; // 정식 화면의 현재 도전
+            var puzzle = Object.FindFirstObjectByType<PuzzleManager>(); // 보석으로 직접 공격하는 보드
+            var model = stage.Session.map; // 현재 스테이지의 생성 맵
+            var room = stage.Rooms.GetRoom(stage.Rooms.Connections[0]); // 반복 진입할 첫 연결 방
+            room.roomType = RoomType.Battle; // 스테이지 클리어와 독립된 일반 전투
+            room.enemyIds = new List<string> { "EN001" }; // 기본 30 보상을 주는 일반 적
+            room.rewardId = "PROTO_REWARD_BATTLE"; // 정식 게임의 일반 승리 보상표
+            if (model.goalRoomId == room.roomId) model.goalRoomId = model.rooms.Count - 1 == room.roomId ? 1 : model.rooms.Count - 1; // 시드와 관계없이 목표 클리어에서 제외
+            model.respawnChance = 1f; // 검증에서 재등장 시점을 통제하는 확률
+            ClickRoom(stage, room.roomId); // 실제 첫 전투 진입
+            FinishWithRealGemPath(puzzle); // 미리 정한 보석 경로로 첫 조우 승리
+            var deadline = Time.realtimeSinceStartup + 10f; // 첫 조우의 보충 완료 제한
+            while (puzzle.IsResolving && Time.realtimeSinceStartup < deadline) yield return null; // 보충 뒤 실제 보상 화면 대기
+            Assert.AreEqual(GameplayStateType.Reward, stage.State); // 첫 조우의 승리 확정
+            Assert.AreEqual(30, ReadTestSave().suspendedSession.tempCurrency); // 정식 보상의 처음 지급
+            ClickGameplay("GameplayRewardContinue"); // 최초 보상 이후 다시 지도 탐색
+            ClickRoom(stage, 0); // 입구로 이동해 방을 비움
+            ClickRoom(stage, room.roomId); // 최초 클리어한 방에서 재등장 전투 발생
+            Assert.IsTrue(stage.CurrentBattle.respawned); // 조우를 새 재등장 전투로 분류
+            Assert.AreEqual(2, stage.CurrentBattle.number); // 동일 방의 두 번째 독립 조우
+            FinishWithRealGemPath(puzzle); // 같은 종류의 실제 공격과 보충 처리
+            deadline = Time.realtimeSinceStartup + 10f; // 재등장 전투 처리 완료 제한
+            while (puzzle.IsResolving && Time.realtimeSinceStartup < deadline) yield return null; // 모든 보석 효과와 보충 대기
+            Assert.AreEqual(15, stage.CurrentBattle.grantedRunCurrency); // 재등장 조우의 수치형 보상 절반
+            Assert.AreEqual(45, ReadTestSave().suspendedSession.tempCurrency); // 최초 30과 재등장 15 누적
+            Assert.IsFalse(stage.TryFinishBattle(BattleOutcome.Victory, 100)); // 같은 승리 알림의 중복 반영 차단
+            yield return ResumeFromDisk(); // 실제 이어하기로 재등장 보상 저장 검증
+            stage = Object.FindFirstObjectByType<GameplayUIController>().Stage; // 파일에서 복구한 도전 상태
+            Assert.AreEqual(GameplayStateType.Exploration, stage.State); // 정산된 방에서 이동 가능 상태 재개
+            Assert.AreEqual(RoomType.Empty, stage.Rooms.Current.VisibleType); // 재등장에 승리한 방의 빈 상태 복원
+            Assert.AreEqual(45, stage.Session.tempCurrency); // 재개 과정에서 추가 지급 없음
+            Assert.AreEqual(2, stage.Session.battleRecords.Count); // 복원 중 별개 전투 기록이 접수되지 않음
+            yield return new ExitPlayMode(); // Unity 통합 검사 종료
+        } // 동일 방 재등장 검사 끝
 
         private static void ChooseEventWithFailedSave() // 실제 도전 상태에서 파일 오류 재현
         { // 저장 오류 시뮬레이션 시작
