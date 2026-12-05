@@ -15,6 +15,7 @@ MonoBehaviour:
   stageId: STAGE_CH05_01
   chapterId: CHAPTER_05
   stageIndexInChapter: 1
+  battleBackground: {fileID: 21300000, guid: d9d05e1ae65b4cc1b296798e33340051, type: 3}
   minRoomCount: 6
   maxRoomCount: 8
   roomPool:

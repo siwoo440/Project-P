@@ -49,6 +49,7 @@ namespace ProjectP.Data // 캐릭터 데이터 영역
     public sealed class CharacterData : ScriptableObject // 캐릭터 원본 정의
     { // 캐릭터 정의 시작
         [SerializeField] private string id; // 캐릭터 식별자
+        [SerializeField] private Sprite portrait; // 전투 HUD의 캐릭터 초상화
         [SerializeField] private CharacterArchetype archetype; // 캐릭터 설계 유형
         [SerializeField] private bool startsUnlocked; // 새 게임 시작 보유 여부
         [SerializeField] private CharacterStats baseStats; // 레벨 1 기본 스탯
@@ -57,6 +58,7 @@ namespace ProjectP.Data // 캐릭터 데이터 영역
         [SerializeField] private PassiveData passive; // 캐릭터 고유 패시브
 
         public string Id => id; // 캐릭터 ID 읽기
+        public Sprite Portrait => portrait; // 현재 편성에 표시할 캐릭터 초상화
         public string NameTextKey => "CHAR_" + id + "_NAME"; // 이름 Localization 키
         public CharacterArchetype Archetype => archetype; // 유형 읽기
         public bool StartsUnlocked => startsUnlocked; // 시작 보유 여부 읽기

@@ -68,6 +68,21 @@ namespace ProjectP.Tests.EditMode
             Assert.AreEqual(6, points.Current);
         }
 
+        [Test] // 예약 및 피버 보너스를 더한 한 턴의 행동력 상한 검증
+        public void StartTurn_CapsTotalIncludingFeverAndKeepsOnlyAppliedBonus() // 표시와 조작에 쓰는 실제 행동력 확인
+        { // 최대 행동력 검사 시작
+            var points = new ActionPoints(18, maxNextTurnBonus: 3); // 상한 가까이 설정한 기본 행동력
+            points.AddNextTurnBonus(3); // 다음 턴에 넘길 일반 보너스
+            points.StartTurn(3); // 피버 보너스를 적용한 새 턴
+            Assert.AreEqual(20, points.Current); // 실제 보석 경로 상한
+            Assert.AreEqual(2, points.AppliedBonus); // 칩 색상에 표시할 실제 증가분
+            Assert.AreEqual(0, points.NextTurnBonus); // 넘긴 보너스의 한 번만 적용
+            points.SetBase(25); // 개발 조정 등에서 들어올 상한 밖 기본값
+            points.StartTurn(); // 새 기본값을 반영한 턴
+            Assert.AreEqual(20, points.Base); // 기본 행동력의 동일한 상한
+            Assert.AreEqual(20, points.Current); // 기본값만으로도 초과 보석 차단
+        } // 최대 행동력 검사 끝
+
         [Test]
         public void SetBase_AppliesFromNextTurn()
         {

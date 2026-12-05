@@ -29,6 +29,18 @@ namespace ProjectP.Gameplay.Room // 스테이지 방 이동 영역
         public RoomData Current => GetRoom(session.currentRoomIndex); // 플레이어가 현재 위치한 방
         public IReadOnlyList<int> Connections => (IReadOnlyList<int>)Current?.connectedRoomIds ?? Array.Empty<int>(); // 이동할 수 있는 방 번호 목록
 
+        public RoomData GetConnectedRoomInDirection(int xOffset, int yOffset) // 목록 위치와 별개인 방향별 이웃 조회
+        { // 현재 위치의 방향 검색 시작
+            var current = Current; // 출발할 격자 좌표
+            if (current == null) return null; // 현재 위치가 없는 경우 이동 불가
+            foreach (var id in Connections) // 실제로 통로가 연결된 이웃만 검사
+            { // 방향 비교 시작
+                var neighbor = GetRoom(id); // 연결된 이웃 방 원본
+                if (neighbor != null && neighbor.x == current.x + xOffset && neighbor.y == current.y + yOffset) return neighbor; // 지정 방향의 연결만 반환
+            } // 방향 비교 끝
+            return null; // 현재 위치에 해당하는 방향이 없음
+        } // 현재 위치의 방향 검색 끝
+
         public RoomData GetRoom(int id) // 생성 맵에 포함된 방 번호 조회
         { // 방 조회 시작
             var rooms = session.map?.rooms; // 세션의 전체 방 목록

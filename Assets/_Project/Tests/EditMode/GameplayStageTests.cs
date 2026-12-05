@@ -105,6 +105,16 @@ namespace ProjectP.Tests.EditMode // 스테이지 화면 검증 영역
             var skills = GameObject.Find("GameplaySkills"); // 정식 공통 스킬 슬롯 영역
             var boardView = GameObject.Find("Board"); // 상태 전환 전 보드 HUD 인스턴스
             Assert.AreEqual(4, skills.GetComponentsInChildren<Button>().Length); // 공통 화면에 네 대표 스킬 자리
+            Assert.AreEqual(0.90f, boardView.transform.parent.localScale.x, 0.001f); // 시안 크기의 보드와 입력 영역
+            var mainPortrait = GameObject.Find("MainPortrait").GetComponent<Image>(); // 왼쪽에 표시한 실제 메인 초상화
+            Assert.AreSame(GameServices.Data.Database.GetCharacter(session.party.main.characterId).Portrait, mainPortrait.sprite); // 편성 원본과 실제로 같은 초상화
+            Assert.IsNotNull(mainPortrait.sprite); // 첫 메인 캐릭터의 생성한 초상화
+            Assert.IsFalse(health.text.Contains(session.party.main.characterId)); // 체력 영역에 내부 캐릭터 ID 제거
+            Assert.IsNull(GameObject.Find("GameplayHeader").GetComponent<Image>()); // 상단 진행 정보에는 배경 패널 생략
+            var gearButton = GameObject.Find("GameplaySettings"); // 정사각형 톱니바퀴 설정
+            var gearSize = ((RectTransform)gearButton.transform).sizeDelta; // 실제 버튼 클릭 영역 크기
+            Assert.AreEqual(gearSize.x, gearSize.y); // 가로와 세로가 동일한 설정 버튼
+            Assert.IsNotNull(gearButton.transform.Find("SettingsGear").GetComponent<Image>().sprite); // 톱니바퀴 스프라이트 연결
             var sceneHandle = SceneManager.GetActiveScene().handle; // 씬 재로드 감지 기준
             Assert.That(session.map.rooms.Count, Is.InRange(6, 8)); // 정식 씬에서 생성한 전체 방의 수
             MoveThroughHudToBattle(hud.Stage); // 실제 표시된 연결 방향을 클릭해 전투 진입
@@ -120,6 +130,17 @@ namespace ProjectP.Tests.EditMode // 스테이지 화면 검증 영역
             var openingEnemyHp = enemyHp.text; // 대표 스킬 사용 전 체력
             enemyButton.onClick.Invoke(); // 카드 클릭으로 공격 대상 지정
             var mainSkill = GameObject.Find("GameplaySkill1").GetComponent<Button>(); // 공통 HUD의 메인 대표 스킬
+            for (var slot = 0; slot < 4; slot++) // 현재 편성에 포함된 네 스킬 슬롯
+            { // 스킬 슬롯의 이미지 검증 시작
+                var skillButton = GameObject.Find($"GameplaySkill{slot + 1}").transform; // 실제로 클릭하는 편성 스킬
+                var character = slot == 0 ? session.party.main : session.party.passives[slot - 1]; // 슬롯에 표시할 파티원 원본
+                var expected = GameServices.Data.Database.GetCharacter(character.characterId).Portrait; // 해당 캐릭터의 연결된 초상화
+                var portrait = skillButton.Find("Portrait").GetComponent<Image>().sprite; // 현재 슬롯의 실제 초상화
+                Assert.IsNotNull(portrait); // 빈 초상 대신 실제 이미지 표시
+                if (expected != null) Assert.AreSame(expected, portrait); // 편성이 바뀌어도 올바른 인물 표시
+                Assert.IsNotNull(skillButton.Find("SkillIcon").GetComponent<Image>().sprite); // 대표 스킬 효과 아이콘 표시
+                Assert.IsFalse(skillButton.GetComponentInChildren<TMP_Text>().text.Contains(character.characterId)); // 슬롯 문구에 내부 캐릭터 ID 제거
+            } // 스킬 슬롯의 이미지 검증 끝
             Assert.IsTrue(mainSkill.interactable); // 방 전투에서 첫 스킬 사용 가능
             mainSkill.onClick.Invoke(); // 선택한 대상에게 대표 스킬 사용
             Assert.AreNotEqual(openingEnemyHp, enemyHp.text); // 공통 HUD의 실제 공격 피해
@@ -149,7 +170,7 @@ namespace ProjectP.Tests.EditMode // 스테이지 화면 검증 영역
             Assert.AreSame(skills, GameObject.Find("GameplaySkills")); // 상태 전환 시 스킬 위치 유지
             Assert.AreEqual(sceneHandle, SceneManager.GetActiveScene().handle); // 씬 전환 없이 동일 인스턴스 유지
             var next = hud.Stage.Rooms.Connections[0]; // 클리어한 빈 방에서 연결된 다음 방
-            GameObject.Find("GameplayMove1").GetComponent<Button>().onClick.Invoke(); // 보상 확인 후 다음 방으로 실제 이동
+            ClickRoom(hud.Stage, next); // 보상 확인 후 다음 방의 실제 화살표 누르기
             Assert.AreEqual(next, session.currentRoomIndex); // 선택한 연결 방으로 이동 완료
             yield return new ExitPlayMode(); // 실제 씬 검증 종료
         } // Gameplay 씬 검사 끝
@@ -233,10 +254,10 @@ namespace ProjectP.Tests.EditMode // 스테이지 화면 검증 영역
             EnterStageFromCatalog(); // 기존 입장 조작으로 새 도전 시작
             yield return WaitForScene(SceneNames.Gameplay); // 공통 퍼즐 씬 준비
             var stage = Object.FindFirstObjectByType<GameplayUIController>().Stage; // 씬에서 제어하는 실제 세션
-            var destination = stage.Rooms.Connections[0]; // 첫 방향 버튼과 연결한 방
+            var destination = stage.Rooms.Connections[0]; // 검증할 연결 방 번호
             stage.Rooms.GetRoom(destination).roomType = RoomType.Shop; // 확정 시드와 무관하게 상점 돋움
             stage.Rooms.GetRoom(destination).shopId = "PROTO_SHOP_01"; // 실제 상품 풀 키
-            ClickGameplay("GameplayMove1"); // 0 RunCurrency에서 실제 상점 입장
+            ClickRoom(stage, destination); // 0 RunCurrency에서 실제 상점 입장
             Assert.AreEqual(GameplayStateType.Shop, stage.State); // 잔액 제한 없는 상점 열기
             Assert.IsFalse(Object.FindFirstObjectByType<PuzzleManager>().CanAct); // 상점에서 퍼즐 입력 잠금
             Assert.IsFalse(GameObject.Find("GameplayShopOffer1").GetComponent<Button>().interactable); // 재화가 없는 구매 불가
@@ -244,7 +265,7 @@ namespace ProjectP.Tests.EditMode // 스테이지 화면 검증 영역
             stage.Session.tempCurrency = 350; // 거래 경로를 재현할 예시 잔액
             ClickGameplay("GameplayShopLeave"); // 상품을 고르지 않고 나가기
             ClickRoom(stage, 0); // 입구로 돌아가기
-            ClickGameplay("GameplayMove1"); // 같은 상점으로 들어가기
+            ClickRoom(stage, destination); // 같은 상점으로 들어가기
             var slot = 0; // 다음 전투에 적용될 상품의 위치
             while (stage.CurrentShop.offers[slot].price == 80) slot++; // 회복 외의 첫 상품 선택
             var id = stage.CurrentShop.offers[slot].itemId; // 보존 여부를 검사할 상품 키
@@ -254,7 +275,7 @@ namespace ProjectP.Tests.EditMode // 스테이지 화면 검증 영역
             Assert.IsTrue(ReadTestSave().suspendedSession.shopStates[0].offers[slot].purchased); // 적용 효과와 함께 기록한 판매 상태
             Assert.AreEqual(id, ReadTestSave().suspendedSession.tempBuffs[0].buffId); // 파일에 보존한 구매 효과
             ClickRoom(stage, 0); // 입구 복귀
-            ClickGameplay("GameplayMove1"); // 판매 상태가 있는 상점 재방문
+            ClickRoom(stage, destination); // 판매 상태가 있는 상점 재방문
             ClickGameplay("GameplayShopRefresh"); // 미판매 상품만 한 번 갱신
             Assert.AreEqual(id, stage.CurrentShop.offers[slot].itemId); // 구매 완료 상품의 고정 위치
             Assert.IsFalse(GameObject.Find("GameplayShopRefresh").GetComponent<Button>().interactable); // 추가 갱신 차단
@@ -292,7 +313,7 @@ namespace ProjectP.Tests.EditMode // 스테이지 화면 검증 영역
             var room = stage.Rooms.GetRoom(roomId); // 맵에 먼저 배치된 조우 사본
             room.roomType = RoomType.Event; // 배치 시드와 무관한 사건 설정
             room.eventId = "PROTO_EVENT_01"; // 실제 게임 데이터의 사건 키
-            ClickGameplay("GameplayMove1"); // 실제 이동 버튼으로 사건 방 입장
+            ClickRoom(stage, roomId); // 실제 이동 버튼으로 사건 방 입장
             Assert.AreEqual(GameplayStateType.Event, stage.State); // 사건 패널 전환 확인
             Assert.IsFalse(GameObject.Find("GameplayEventChoice1").GetComponent<Button>().interactable); // 잔액과 부상 조건의 제한 확인
             Assert.AreEqual(GameplayStateType.Event, ReadTestSave().suspendedSession.gameplayState); // 미해결 사건에서의 시작 자동 저장
@@ -398,13 +419,17 @@ namespace ProjectP.Tests.EditMode // 스테이지 화면 검증 영역
             Assert.AreEqual("SALVAGE", bossNeighbor.eventChoiceId); // 보스에 오기 전에 실제 사건 선택 저장
             var card = Object.FindFirstObjectByType<EnemyHudView>(); // 현재 표시하는 보스 카드
             Assert.AreEqual("HP 3000 / 3000", card.transform.Find("HpLabel").GetComponent<TMP_Text>().text); // 실제 체력 표시
-            Assert.That(card.transform.Find("NameLabel").GetComponent<TMP_Text>().text, Does.Contain("페이즈 1")); // 첫 행동 패턴의 화면 안내
+            Assert.AreEqual("제1지역의 수호자", card.transform.Find("NameLabel").GetComponent<TMP_Text>().text); // 화면에는 적 이름만 표시
+            var portrait = (RectTransform)card.transform.Find("Portrait"); // 실제 보스 스프라이트 크기
+            Assert.AreEqual(145f * 0.52f * 4f, portrait.sizeDelta.y, 0.1f); // 단일 보스의 가로·세로 네 배 확대
+            Assert.IsNull(card.transform.Find("ActionLabel")); // 기술명과 상세 예고 UI 제거
+            Assert.IsNull(card.transform.Find("DetailLabel")); // 피해 수치와 대상의 상세 UI 제거
             var field = typeof(GameplayUIController).GetField("battleManager", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic); // 실제 보스 전투에 접근할 검증용 필드
             var runtime = (BattleManager)field.GetValue(hud); // 현재 씬의 전투 관리자
             runtime.Encounter.ApplyEnemyStatus(0, BattleStatusKind.DamageOverTime, 1501m, 1); // 지속 피해로 페이즈 관찰 조건 재현
             ClickGameplay("GameplayBattlePass"); // 첫 턴 넘기기와 다음 턴 실제 지속 피해 발동
-            Assert.That(card.transform.Find("NameLabel").GetComponent<TMP_Text>().text, Does.Contain("페이즈 2")); // 체력 경계를 넘은 직후 화면 갱신
-            Assert.AreEqual("확산 균열", card.transform.Find("ActionLabel").GetComponent<TMP_Text>().text); // 페이즈 첫 행동의 실제 예고
+            Assert.AreEqual(2, runtime.Encounter.EnemyAction(0).Phase); // UI 간소화 뒤에도 같은 체력 경계에서 페이즈 전환
+            Assert.AreEqual("행동까지 1턴", card.transform.Find("CountLabel").GetComponent<TMP_Text>().text); // 적 상태 정보에는 남은 행동 턴을 표시
             ClickGameplay("GameplayBattlePass"); // 두 번째 턴 넘기기로 강화 패턴 발동
             var board = Object.FindFirstObjectByType<PuzzleManager>().Board; // 실제로 영향받은 퍼즐 보드
             var locked = 0; // 보스가 잠근 보석 칸 수
@@ -590,7 +615,21 @@ namespace ProjectP.Tests.EditMode // 스테이지 화면 검증 영역
             stage.TryChooseEvent(2, 100, _ => throw new System.IO.IOException("test")); // 임시 효과를 주는 선택의 파일 오류
         } // 저장 오류 시뮬레이션 끝
 
-        private static void ClickRoom(StageManager stage, int room) => ClickGameplay($"GameplayMove{new List<int>(stage.Rooms.Connections).IndexOf(room) + 1}"); // 연결 목록에서 목적지 버튼 선택
+        private static void ClickRoom(StageManager stage, int room) // 실제 위치의 방향으로 방 이동
+        { // 목적지 화살표 검색 시작
+            CollectionAssert.Contains(stage.Rooms.Connections, room); // 현재 방과 연결된 다음 방인지 확인
+            var from = stage.Rooms.Current; // 현재 미니맵 방의 좌표
+            var to = stage.Rooms.GetRoom(room); // 선택한 연결 방 좌표
+            var slot = (to.x - from.x, to.y - from.y) switch // 격자 좌표에 해당하는 고정 버튼 번호
+            { // 목적지 방향 확인 시작
+                (-1, 0) => 1, // 왼쪽 화살표
+                (0, 1) => 2, // 위쪽 화살표
+                (1, 0) => 3, // 오른쪽 화살표
+                (0, -1) => 4, // 아래쪽 화살표
+                _ => throw new System.InvalidOperationException("연결된 방이 상하좌우에 없습니다.") // 유효하지 않은 경로 좌표를 테스트에서 검출
+            }; // 목적지 방향 확인 끝
+            ClickGameplay($"GameplayMove{slot}"); // 정식 탐험 화면의 화살표 입력
+        } // 목적지 화살표 검색 끝
 
         private static void ClickGameplay(string key) // 실제 공개 씬의 버튼 입력
         { // 버튼 조작 시작
@@ -682,6 +721,180 @@ namespace ProjectP.Tests.EditMode // 스테이지 화면 검증 영역
             Assert.IsFalse(confirm.interactable); // 확정 후 동일 편성 중복 저장 잠금
             Assert.That(GameObject.Find("PartyPassive").GetComponent<TMP_Text>().text, Does.Contain(GameServices.Data.Database.GetCharacter("CH006").Passive.Id)); // 패시브 자리의 실제 발동 효과 표시
         } // 편성 조작 검사 끝
+
+        [UnityTest] // 전투 배경의 스테이지 선택과 이어하기 검증
+        public IEnumerator Gameplay_ShowsStageArtInCombatAndRestoresItFromDisk() // 정식 씬에서 다음 스테이지의 배경 교체 확인
+        { // 스테이지별 전투 배경 검사 시작
+            EditorSceneManager.OpenScene("Assets/_Project/Scenes/00_Boot.unity"); // 전역 데이터와 씬 서비스의 정식 초기화
+            yield return new EnterPlayMode(); // 실제 Gameplay 연결이 가능한 플레이 모드 시작
+            yield return WaitForScene(SceneNames.Title); // 실제 타이틀과 저장 서비스 준비
+            InitializeIsolatedProfile(); // 배경 검증 전용 저장 슬롯 생성
+            var stageIds = new[] { "STAGE_PROTO_01", "STAGE_CH01_02" }; // 같은 챕터의 연속된 두 스테이지
+            var expectedArt = new[] { "01-sunlit-forest-trail", "02-mistwood-marsh" }; // 각 스테이지에 사용할 원본 이름
+            for (var index = 0; index < stageIds.Length; index++) // 같은 씬에서 다른 스테이지 진입 반복
+            { // 개별 스테이지의 배경 확인 시작
+                var database = GameServices.Data.Database; // 실제 출시 씬에서 읽는 데이터베이스
+                var save = GameServices.Save.Data; // 현재 테스트용 진행과 편성
+                Assert.IsTrue(StageEntry.TryCreate(database, save, stageIds[index], out var session, out var feedback), feedback); // 정식 규칙으로 신규 입장 세션 생성
+                Assert.IsTrue(StageEntry.TryEnter(session, true, out feedback), feedback); // 실제 신규 도전 저장과 씬 전환
+                yield return WaitForScene(SceneNames.Gameplay); // 탐험 상태와 공통 HUD 준비
+                Assert.IsNull(GameObject.Find("BattleBackground"), "탐험에서는 전투 배경을 표시하지 않습니다."); // 전투 전용 그림 숨김 확인
+                var stage = Object.FindFirstObjectByType<GameplayUIController>().Stage; // 실제 씬의 방 진행 상태
+                MoveThroughHudToBattle(stage); // 정식 이동 버튼으로 전투 방 진입
+                AssertBattleArt(expectedArt[index]); // 전투 HUD 뒤의 실제 스테이지 그림 확인
+            } // 개별 스테이지의 배경 확인 끝
+
+            yield return ResumeFromDisk(); // 타이틀과 허브에서 저장된 두 번째 전투 이어하기
+            AssertBattleArt("02-mistwood-marsh"); // 저장된 스테이지에 고정된 배경 복원
+            yield return new ExitPlayMode(); // 전투 배경 씬 검사 종료
+        } // 스테이지별 전투 배경 검사 끝
+
+        private static void AssertBattleArt(string expected) // 활성화된 배경 이미지의 실제 화면 속성 확인
+        { // 배경 이미지 검사 시작
+            var background = GameObject.Find("BattleBackground"); // 정식 씬에서 보이는 전투 전용 이미지
+            Assert.IsNotNull(background, "전투 중 스테이지 배경이 표시되어야 합니다."); // 그림 오브젝트나 활성화가 누락된 경우 검출
+            var art = background.GetComponent<Image>(); // UI에 실제로 출력할 그림
+            Assert.IsNotNull(art.sprite); // 스테이지 에셋에 연결된 그림 확인
+            Assert.AreEqual(expected, art.sprite.name); // 정해진 스테이지 그림의 정확한 선택
+            Assert.IsFalse(art.raycastTarget); // 뒤쪽 그림의 보드 조작 방해 방지
+            Canvas.ForceUpdateCanvases(); // 화면비를 적용한 영역 계산 완료
+            var canvasRect = ((RectTransform)art.transform.root).rect; // Gameplay 전체 캔버스 영역
+            var artRect = art.rectTransform.rect; // 배경이 실제로 차지하는 영역
+            Assert.That(artRect.width, Is.GreaterThanOrEqualTo(canvasRect.width - 0.1f)); // 화면 가로 폭을 빈틈없이 채움
+            Assert.That(artRect.height, Is.GreaterThanOrEqualTo(canvasRect.height - 0.1f)); // 화면 세로 폭을 빈틈없이 채움
+            Assert.AreEqual(art.sprite.rect.width / art.sprite.rect.height, artRect.width / artRect.height, 0.001f); // 원본 가로세로 비율 유지
+        } // 배경 이미지 검사 끝
+
+        [UnityTest] // 처치 시 적 배치와 공격 대상 연결의 실제 씬 검증
+        public IEnumerator Gameplay_RemovesDefeatedEnemyFromStripAndCentersSurvivors() // 가운데 적을 처치한 뒤 빈자리와 클릭 확인
+        { // 적 제거와 재배치 검사 시작
+            EditorSceneManager.OpenScene("Assets/_Project/Scenes/00_Boot.unity"); // 정식 씬 흐름 초기화
+            yield return new EnterPlayMode(); // 실제 게임 실행
+            yield return WaitForScene(SceneNames.Title); // 전역 서비스 시작 대기
+            InitializeIsolatedProfile(); // 사용자의 저장을 격리하는 테스트 프로필
+            var database = GameServices.Data.Database; // 정식 스테이지와 적 데이터
+            Assert.IsTrue(StageEntry.TryCreate(database, GameServices.Save.Data, "STAGE_PROTO_01", out var session, out var feedback), feedback); // 새 도전 생성
+            foreach (var room in session.map.rooms) // 먼저 만날 전투의 인원수 고정
+            { // 전투 후보 설정 시작
+                if (room.IsBattle) room.enemyIds = new List<string> { "EN001", "EN002", "EN003" }; // 첫 전투에 서로 다른 세 적 등장
+            } // 전투 후보 설정 끝
+            Assert.IsTrue(StageEntry.TryEnter(session, true, out feedback), feedback); // 정식 Gameplay 씬 진입
+            yield return WaitForScene(SceneNames.Gameplay); // 공통 HUD 초기화 대기
+            var hud = Object.FindFirstObjectByType<GameplayUIController>(); // 실제 씬의 방·전투 제어
+            MoveThroughHudToBattle(hud.Stage); // 실제 연결 방향 버튼으로 적에게 이동
+
+            var left = (RectTransform)GameObject.Find("EnemySlot1").transform; // 첫 번째 적의 클릭 영역
+            var middle = GameObject.Find("EnemySlot2"); // 처치해서 숨길 가운데 적 카드
+            var right = (RectTransform)GameObject.Find("EnemySlot3").transform; // 재배치될 오른쪽 적의 클릭 영역
+            var startingSpan = right.anchoredPosition.x - left.anchoredPosition.x; // 세 적이 차지한 가로 간격
+            var battleField = typeof(GameplayUIController).GetField("battleManager", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic); // 기존 정식 전투의 상태 조정용 참조
+            var encounter = ((BattleManager)battleField.GetValue(hud)).Encounter; // 현재 화면이 갱신하는 실제 조우
+            middle.GetComponent<Button>().onClick.Invoke(); // 제거할 적을 먼저 공격 대상으로 선택
+            Assert.AreEqual(1, encounter.TargetIndex); // 삭제 전 클릭과 적 번호 연결 확인
+            encounter.ApplyEnemyStatus(1, BattleStatusKind.DamageOverTime, 1000m, 1); // 다음 턴에 두 번째 적만 처치할 지속 피해
+            ClickGameplay("GameplayBattlePass"); // 이벤트와 화면 갱신이 이어지는 실제 턴 넘기기
+
+            Assert.IsFalse(encounter.IsEnemyAlive(1)); // 실제 전투에서 처치가 반영됐는지 확인
+            Assert.IsFalse(middle.activeInHierarchy, "처치된 적의 초상과 클릭 영역이 사라져야 합니다."); // 사망 카드 숨김 확인
+            Assert.That(left.anchoredPosition.x, Is.LessThan(right.anchoredPosition.x)); // 남은 두 적의 기존 좌우 순서 유지
+            Assert.That(right.anchoredPosition.x - left.anchoredPosition.x, Is.LessThan(startingSpan)); // 빈자리가 빠져 줄어든 간격
+            Assert.AreEqual(0f, left.anchoredPosition.x + right.anchoredPosition.x, 0.001f); // 남은 적 줄을 화면 중앙에 정렬
+            right.GetComponent<Button>().onClick.Invoke(); // 안쪽으로 당겨진 적의 버튼 선택
+            Assert.AreEqual(2, encounter.TargetIndex); // 이동한 버튼의 실제 공격 대상 유지
+            yield return new ExitPlayMode(); // 실제 씬 검증 종료
+        } // 적 제거와 재배치 검사 끝
+
+        [UnityTest] // 정식 씬의 행동력 위치와 조작 불가 안내 검증
+        public IEnumerator Gameplay_CentersTwentyActionPointsAndGuidesLockedBoard() // 실제 탐험에서 전투와 잠금으로 전환
+        { // 행동력과 잠금 안내 검사 시작
+            EditorSceneManager.OpenScene("Assets/_Project/Scenes/00_Boot.unity"); // 게임과 같은 Boot 진입
+            yield return new EnterPlayMode(); // 실제 게임 서비스 초기화
+            yield return WaitForScene(SceneNames.Title); // 초기화 완료까지 대기
+            InitializeIsolatedProfile(); // 진행 저장이 분리된 검증용 프로필
+            Assert.IsTrue(StageEntry.TryCreate(GameServices.Data.Database, GameServices.Save.Data, "STAGE_PROTO_01", out var session, out var feedback), feedback); // 첫 스테이지의 정식 세션 생성
+            Assert.IsTrue(StageEntry.TryEnter(session, true, out feedback), feedback); // 실제 씬으로 새 도전 입장
+            yield return WaitForScene(SceneNames.Gameplay); // 탐험 화면과 공통 HUD 준비
+            var board = (RectTransform)GameObject.Find("Board").transform; // 보석이 놓이는 실제 퍼즐판
+            var actionBar = (RectTransform)GameObject.Find("ActionPoints").transform; // 행동력 표시 영역
+            var overlay = GameObject.Find("BoardLock"); // 잠긴 보드를 덮는 회색 화면
+            Assert.IsNotNull(overlay, "탐험에서는 다음 행동을 표시하는 회색 화면이 필요합니다."); // 탐험의 회색 안내 표시 확인
+            Assert.AreEqual(board.position.x, actionBar.position.x, 0.1f); // 실제 보드 가운데와 행동력 표시 정렬
+            Assert.AreEqual(1f, overlay.GetComponent<Image>().color.a); // 보석판을 완전히 덮는 불투명도
+            Assert.That(overlay.GetComponentInChildren<TMP_Text>().text, Does.Contain("이동할 방")); // 잠긴 이유와 다음 이동 안내
+
+            var stage = Object.FindFirstObjectByType<GameplayUIController>().Stage; // 정식 배치와 현재 상태
+            MoveThroughHudToBattle(stage); // 실제 방 이동 버튼으로 전투 진입
+            var puzzle = Object.FindFirstObjectByType<PuzzleManager>(); // 실제 보드와 턴 규칙
+            Assert.IsTrue(puzzle.CanAct); // 전투 첫 플레이어 입력 확인
+            Assert.IsNull(GameObject.Find("BoardLock"), "조작할 수 있을 때는 보석판이 보여야 합니다."); // 퍼즐판과 입력 재개 확인
+            puzzle.SetBaseActionPoints(18); // 다음 턴에 적용할 높은 기본값
+            puzzle.ReserveActionPoints(3); // 최대치를 넘는 일반 보너스 예약
+            ClickGameplay("GameplayBattlePass"); // 실제 턴 전환으로 보너스 적용
+            Assert.AreEqual(20, puzzle.ActionPointLimit); // 보드 조작에도 최대 행동력 적용
+            Canvas.ForceUpdateCanvases(); // 20개 표시의 레이아웃 폭 확정
+            Assert.AreEqual("20 / 20", actionBar.Find("Value").GetComponent<TMP_Text>().text); // 행동력 값의 실제 화면 표시
+            Assert.AreEqual(20, actionBar.Find("Chips").childCount); // 최대 행동력에 해당하는 표시 개수
+            Assert.That(actionBar.position.y, Is.GreaterThan(board.TransformPoint(0f, board.rect.yMax, 0f).y)); // 보석 영역 위쪽의 행동력 표시
+            Assert.That(actionBar.rect.width * actionBar.lossyScale.x, Is.LessThan(board.rect.width * board.lossyScale.x)); // 최대 칩 줄이 보드 가로 폭 안에 유지
+            puzzle.LockTurnInput(); // 전투 중 일시적으로 퍼즐 입력을 닫는 실제 동작
+            Assert.IsNotNull(GameObject.Find("BoardLock"), "입력이 잠기면 회색 안내가 다시 보여야 합니다."); // 전투 중 잠금 화면과 이벤트 연결 확인
+            yield return new ExitPlayMode(); // 실제 Gameplay 씬 테스트 종료
+        } // 행동력과 잠금 안내 검사 끝
+
+        [UnityTest] // 랜덤 지도 연결 순서와 무관한 탐험 버튼 검증
+        public IEnumerator Gameplay_FixesDirectionSlotsAndHidesUnvisitedRoomDetails() // 화살표 전환과 정사각형 미니맵 확인
+        { // 방향과 미니맵 검사 시작
+            EditorSceneManager.OpenScene("Assets/_Project/Scenes/00_Boot.unity"); // 정식 데이터와 씬 서비스 초기화
+            yield return new EnterPlayMode(); // 화면 버튼이 동작하는 플레이 모드 시작
+            yield return WaitForScene(SceneNames.Title); // 타이틀과 저장 준비
+            InitializeIsolatedProfile(); // 격리된 탐험 저장 초기화
+            Assert.IsTrue(StageEntry.TryCreate(GameServices.Data.Database, GameServices.Save.Data, "STAGE_PROTO_01", out var session, out var feedback), feedback); // 정식 스테이지 세션 생성
+            session.map.rooms = new List<RoomData> // 오른쪽 방을 먼저 저장한 재현용 지도
+            { // 지도 방 배치 시작
+                new RoomData { roomId = 0, roomType = RoomType.Empty, connectedRoomIds = new List<int> { 1, 2, 3 } }, // 출발점에서 우·좌·상 순서 저장
+                new RoomData { roomId = 1, x = 1, roomType = RoomType.Empty, connectedRoomIds = new List<int> { 0, 4 } }, // 왼쪽으로 복귀하거나 아래로 진행
+                new RoomData { roomId = 2, x = -1, roomType = RoomType.Shop, connectedRoomIds = new List<int> { 0 } }, // 목적지에 도착하기 전 상점 숨김
+                new RoomData { roomId = 3, y = 1, roomType = RoomType.Battle, connectedRoomIds = new List<int> { 0 } }, // 목적지에 도착하기 전 전투 숨김
+                new RoomData { roomId = 4, x = 1, y = -1, roomType = RoomType.Empty, connectedRoomIds = new List<int> { 1 } } // 아래 방향으로만 도달하는 방
+            }; // 지도 방 배치 끝
+            Assert.IsTrue(StageEntry.TryEnter(session, true, out feedback), feedback); // 조립된 정식 탐험 화면 열기
+            yield return WaitForScene(SceneNames.Gameplay); // 실제 방향 버튼 초기화
+
+            var left = (RectTransform)GameObject.Find("GameplayMove1").transform; // 고정된 왼쪽 방향 자리
+            var up = (RectTransform)GameObject.Find("GameplayMove2").transform; // 고정된 가운데 방향 자리
+            var right = (RectTransform)GameObject.Find("GameplayMove3").transform; // 고정된 오른쪽 방향 자리
+            Assert.That(left.anchoredPosition.x, Is.LessThan(up.anchoredPosition.x)); // 좌·중 순서 확인
+            Assert.That(up.anchoredPosition.x, Is.LessThan(right.anchoredPosition.x)); // 중·우 순서 확인
+            foreach (var button in new[] { left, up, right }) // 세 이동 방향의 공개 정보 검사
+            { // 방향 아이콘 검사 시작
+                Assert.IsNotNull(button.Find("MoveArrow")?.GetComponent<Image>()?.sprite, "이동 버튼은 화살표 이미지로 표시합니다."); // 방 유형 대신 화살표 에셋 적용
+                Assert.IsEmpty(button.GetComponentInChildren<TMP_Text>()?.text ?? ""); // 연결된 방 유형과 상세 정보 숨김
+            } // 방향 아이콘 검사 끝
+            var minimap = (RectTransform)GameObject.Find("GameplayMinimap").transform; // 우측 상단 정사각형 지도
+            Assert.AreEqual(minimap.rect.width, minimap.rect.height, 0.1f); // 미니맵의 정사각형 크기
+            Assert.AreEqual(Vector2.one, minimap.anchorMax); // 화면 오른쪽 위 고정
+            var mapGraphic = minimap.GetComponentInChildren<GameplayMinimapView>(); // 실제 미니맵 도형을 그리는 컴포넌트
+            Assert.IsNotNull(mapGraphic.GetComponent<CanvasRenderer>()); // 실제 씬에 저장된 미니맵 렌더러 확인
+            Assert.AreEqual(4, MapVertexCount(mapGraphic)); // 미방문 방은 숨기고 현재 방의 사각형 하나만 그림
+            Assert.IsNull(GameObject.Find("GameplayMove4")); // 연결 없는 아래 방향의 버튼 숨김
+            ClickGameplay("GameplayMove3"); // 목록의 첫 방을 실제 오른쪽 화살표로 선택
+            Assert.AreEqual(1, session.currentRoomIndex); // 실제 지도 오른쪽 방으로 이동
+            Assert.AreEqual(12, MapVertexCount(mapGraphic)); // 두 방과 실제로 방문한 연결 한 개만 표시
+            var down = (RectTransform)GameObject.Find("GameplayMove4").transform; // 다음 방에서 연결된 아래 방향
+            Assert.AreEqual(up.anchoredPosition.x, down.anchoredPosition.x, 0.1f); // 아래 방향은 가운데 열 유지
+            Assert.That(down.anchoredPosition.y, Is.LessThan(up.anchoredPosition.y)); // 기존 방향 자리와 분리
+            ClickGameplay("GameplayMove4"); // 오래된 4방향 맵에서도 아래 연결 이동
+            Assert.AreEqual(4, session.currentRoomIndex); // 아래 방에 실제 도착
+            yield return new ExitPlayMode(); // 탐험 UI 씬 검증 종료
+        } // 방향과 미니맵 검사 끝
+
+        private static int MapVertexCount(GameplayMinimapView minimap) // 실제 방문 지도에 그려지는 도형 검증
+        { // 미니맵 정점 검사 시작
+            using var mesh = new VertexHelper(); // 배치 모드에서도 캔버스 입력을 읽을 렌더링 버퍼
+            var draw = typeof(GameplayMinimapView).GetMethod("OnPopulateMesh", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic, null, new[] { typeof(VertexHelper) }, null); // 정점 버퍼를 받는 지도 생성 메서드
+            draw.Invoke(minimap, new object[] { mesh }); // 현재 방문 정보로 그린 지도의 정점 채우기
+            return mesh.currentVertCount; // 사각형 하나당 정점 네 개의 합계
+        } // 미니맵 정점 검사 끝
 
         private static void InitializeIsolatedProfile() // 모든 실제 버튼 저장을 테스트 전용 폴더로 연결
         { // 테스트 프로필 생성 시작
@@ -784,14 +997,10 @@ namespace ProjectP.Tests.EditMode // 스테이지 화면 검증 영역
             for (var id = battle; id != 0; id = from[id]) path.Push(id); // 목표에서 입구까지 역으로 따라가기
             foreach (var destination in path) // 입구에서 전투까지 실제 UI 이동
             { // 다음 연결 방 선택 시작
-                var slot = new List<int>(stage.Rooms.Connections).IndexOf(destination); // 현재 방의 연결된 방향 번호
-                Assert.That(slot, Is.GreaterThanOrEqualTo(0)); // 화면에 유효한 방향인지 확인
-                var button = GameObject.Find($"GameplayMove{slot + 1}").GetComponent<Button>(); // 정식 Gameplay 이동 버튼
-                Assert.IsTrue(button.interactable); // 유효한 연결 방향만 표시되는지 확인
                 var intermediate = stage.Rooms.GetRoom(destination); // 검증 경로에 무작위로 배치된 방
                 if (intermediate.VisibleType is RoomType.Story or RoomType.Recovery || (goal < 0 && intermediate.VisibleType == RoomType.Event)) intermediate.roomType = RoomType.Empty; // 전투 전용 검사에서 불필요한 상호작용 제외
                 if (goal >= 0 && destination != goal && intermediate.IsBattle) intermediate.roomType = RoomType.Empty; // 지정 보스 검증에서 중간 전투 생략
-                button.onClick.Invoke(); // 씬의 실제 이동 입력 사용
+                ClickRoom(stage, destination); // 씬의 실제 방향 입력 사용
                 Assert.AreEqual(destination, stage.Session.currentRoomIndex); // 선택한 방으로 들어갔는지 확인
                 if (stage.State == GameplayStateType.Shop) GameObject.Find("GameplayShopLeave").GetComponent<Button>().onClick.Invoke(); // 실제 경로의 상점을 나가고 이동 계속
                 if (stage.State == GameplayStateType.Event) ClickGameplay("GameplayEventChoice2"); // 보스 앞 사건의 실제 선택을 확정

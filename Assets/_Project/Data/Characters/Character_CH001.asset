@@ -13,6 +13,7 @@ MonoBehaviour:
   m_Name: Character_CH001
   m_EditorClassIdentifier: ProjectP.Runtime::ProjectP.Data.CharacterData
   id: CH001
+  portrait: {fileID: 21300000, guid: ab33f151490042bfbd82b7e60788ee01, type: 3}
   archetype: 0
   startsUnlocked: 1
   baseStats:

@@ -107,6 +107,7 @@ namespace ProjectP.Dev
 
             actionPointBaseText.text = puzzle.BaseActionPoints.ToString();
             actionPointMinusButton.interactable = puzzle.BaseActionPoints > 1;
+            actionPointPlusButton.interactable = puzzle.BaseActionPoints < ActionPoints.Maximum; // 개발 씬에서도 행동력 20에서 증가 버튼 잠금
             nextTurnButton.interactable = puzzle.TurnNumber > 0 && !puzzle.IsResolving; // 보드 정리 중에는 버튼 잠금
             if (nextTurnLabel != null) nextTurnLabel.text = puzzle.CanAct ? "턴 넘기기" : "다음 턴"; // 행동 가능 여부에 맞는 안내
             autoTurnToggle.SetIsOnWithoutNotify(puzzle.AutoNextTurn);

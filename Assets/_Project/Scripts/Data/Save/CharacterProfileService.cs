@@ -24,7 +24,7 @@ namespace ProjectP.Data // 캐릭터 정보와 대표 스킬 규칙
             return true; // 진행 데이터 갱신 완료
         } // 대표 스킬 검증 끝
 
-        private static SkillData FindSkill(CharacterData character, string skillId) => // 캐릭터 정의가 보유한 스킬 검색
-            character.Skills.FirstOrDefault(skill => skill != null && skill.Id == skillId); // 등록한 스킬만 선택 허용
+        internal static SkillData FindSkill(CharacterData character, string skillId) => // 캐릭터 정의가 보유한 스킬 검색
+            character?.Skills.FirstOrDefault(skill => skill != null && skill.Id == skillId); // 등록한 스킬만 선택 허용
     } // 캐릭터 정보 서비스 끝
 } // 캐릭터 정보 영역 끝

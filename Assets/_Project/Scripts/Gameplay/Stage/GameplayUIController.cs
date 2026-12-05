@@ -13,12 +13,24 @@ namespace ProjectP.Gameplay.Stage // Gameplay 공통 화면 영역
 { // 화면 영역 시작
     public sealed class GameplayUIController : MonoBehaviour // 같은 씬 안에서 상태 패널만 바꾸는 뷰
     { // Gameplay 화면 시작
+        private static readonly (int X, int Y)[] MoveDirections = { (-1, 0), (0, 1), (1, 0), (0, -1) }; // 좌·상·우 고정 자리와 아래 연결
+        [SerializeField] private Image battleBackground; // HUD 뒤를 채우는 스테이지별 전투 배경
+        [SerializeField] private TMP_Text boardLockHint; // 입력이 잠긴 퍼즐판의 다음 행동 문구
+        [SerializeField] private GameplayMinimapView minimap; // 현재 위치와 방문 기록만 그리는 미니맵
         [SerializeField] private TMP_Text objective; // 좌상단 현재 상태와 방 정보
         [SerializeField] private TMP_Text health; // 좌하단 메인 캐릭터와 체력
+        [SerializeField] private Image mainPortrait; // 메인 캐릭터의 실제 초상화
+        [SerializeField] private RectTransform mainHealthFill; // 메인 캐릭터의 체력 막대 채움
         [SerializeField] private TMP_Text runCurrency; // 현재 스테이지에서만 쓰는 임시 재화
         [SerializeField] private TMP_Text rewardInfo; // 이번 전투의 실제 지급 수치
         [SerializeField] private TMP_Text clearInfo; // 스테이지 완료의 영구 정산 내역
         [SerializeField] private Button[] skills; // 오른쪽 대표 스킬 슬롯 네 개
+        [SerializeField] private Image[] skillPortraits; // 슬롯별 캐릭터 초상화
+        [SerializeField] private Image[] skillIcons; // 슬롯별 대표 스킬 그림
+        [SerializeField] private Sprite swordIcon; // 물리 공격의 검 아이콘
+        [SerializeField] private Sprite arcaneIcon; // 마법 공격의 별 아이콘
+        [SerializeField] private Sprite shieldIcon; // 보호막과 방어의 방패 아이콘
+        [SerializeField] private Sprite crystalsIcon; // 보드 조작의 결정 아이콘
         [SerializeField] private Button[] roomButtons; // 현재 방에 연결된 이동 방향 버튼
         [SerializeField] private PuzzleManager puzzle; // 정식 Gameplay의 실제 퍼즐 보드
         [SerializeField] private EnemyHudView[] enemies; // 전투 상황 영역의 적 카드
@@ -58,10 +70,17 @@ namespace ProjectP.Gameplay.Stage // Gameplay 공통 화면 영역
             var database = GameServices.Data.Database; // 방에 지정된 적과 파티 스킬 원본
             battleManager = new BattleManager(puzzle, database, autoEnemyPhase: true); // 플레이어 보드 처리 후 실제 적을 자동 실행
             battleManager.Changed += OnBattleChanged; // 전투 HUD와 결과 전환 연결
+            puzzle.TurnStateChanged += RefreshBoardLock; // 퍼즐의 입력 가능 여부가 바뀔 때 회색 안내 갱신
             var session = GameServices.Game.TakePendingSession(); // MainHub가 넘긴 세션을 한 번만 수신
             if (session != null) // 진입할 스테이지가 준비된 경우
             { // 스테이지 시작 준비
                 var definition = database.GetStage(session.stageId); // 세션이 요청한 스테이지 정의
+                var background = definition?.BattleBackground; // 새 도전과 이어하기에 같은 스테이지 그림 선택
+                if (battleBackground != null && background != null) // 배경이 없는 에셋의 기본 화면 유지
+                { // 스테이지 배경 연결 시작
+                    battleBackground.sprite = background; // 배경 이미지에 현재 스테이지 그림 지정
+                    battleBackground.GetComponent<AspectRatioFitter>().aspectRatio = background.rect.width / background.rect.height; // 원본 비율로 화면 채우기
+                } // 스테이지 배경 연결 끝
                 Stage = new StageManager(session, definition, id => database.GetReward(id)?.Values, database.GetEvent, database.GetStory); // 세션과 현재 방 콘텐츠 구성
                 stageMaxHp = session.party?.main != null && session.party.passives?.Count == PartyFormation.PassiveSlotCount // 저장한 정상 편성 검사
                     ? new BattleParty(database, session.party).MainStats.MaxHp : session.party?.main?.maxHp ?? 0; // 탐험과 상점에서 전투와 같은 최대 체력 사용
@@ -119,6 +138,7 @@ namespace ProjectP.Gameplay.Stage // Gameplay 공통 화면 영역
 
         private void OnDestroy() // Gameplay에서 나갈 때 세션 이벤트 정리
         { // 씬 종료 처리 시작
+            if (puzzle != null) puzzle.TurnStateChanged -= RefreshBoardLock; // 파괴한 화면의 보드 입력 구독 정리
             if (Stage != null) Stage.StateChanged -= OnStageChanged; // 상태 HUD 콜백 해제
             if (battleManager != null) // Boot를 거쳐 실제 전투 시스템을 시작했는지 확인
             { // 전투 콜백 구독 해제 시작
@@ -201,6 +221,13 @@ namespace ProjectP.Gameplay.Stage // Gameplay 공통 화면 영역
         { // 공통 HUD 갱신 시작
             var session = Stage?.Session; // 실제 진행 중인 스테이지 세션
             var hasStage = session != null; // 유효한 진입 세션 여부
+            if (battleBackground != null) battleBackground.gameObject.SetActive(battleBackground.sprite != null && hasStage && StageManager.IsCombatState(state)); // 전투와 보스 화면에만 그림 표시
+            RefreshBoardLock(); // 현재 상황에 따라 이동·전투·결과 안내 표시
+            if (minimap != null) // 정식 씬의 미니맵 연결 확인
+            { // 지도 표시 갱신 시작
+                minimap.transform.parent.gameObject.SetActive(hasStage); // 도전 중에만 위쪽 지도 패널 표시
+                minimap.Show(session); // 이동으로 공개한 방과 현재 위치 반영
+            } // 지도 표시 갱신 끝
             noSessionPanel.SetActive(!hasStage); // 세션이 없을 때 입장 안내
             var panelIndex = PanelIndex(state); // 기존 상태 enum 값과 조립 순서를 구분
             for (var i = 0; i < statePanels.Length; i++) statePanels[i].SetActive(hasStage && i == panelIndex); // 현재 Gameplay 상태 패널만 표시
@@ -218,12 +245,14 @@ namespace ProjectP.Gameplay.Stage // Gameplay 공통 화면 영역
             if (checkpointFailed) objective.text += " · 자동 저장 실패"; // 마지막 정상 저장이 유지된다는 상태 피드백
             var hp = active?.PlayerHp ?? (state == GameplayStateType.Defeat ? 0 : session?.mainCurrentHp ?? 0); // 현재 전투 체력 또는 결과 상태 체력
             var shield = active?.Player.Shield > 0m ? $"\n보호막 {Math.Floor(active.Player.Shield)}" : ""; // 이번 턴의 보호막 추가 표시
-            health.text = character == null ? "메인 캐릭터" : $"{character.characterId}  ·  HP {Math.Max(hp > 0m ? 1m : 0m, Math.Floor(hp))} / {stageMaxHp}{shield}"; // 공통 체력과 보호 상태
+            health.text = character == null ? "메인 캐릭터" : $"HP {Math.Max(hp > 0m ? 1m : 0m, Math.Floor(hp))} / {stageMaxHp}{shield}"; // 캐릭터 식별은 초상화로 표시하고 체력과 보호막만 표기
+            mainHealthFill.anchorMax = new Vector2(stageMaxHp > 0 ? Mathf.Clamp01((float)hp / stageMaxHp) : 0f, 1f); // 실제 체력 비율의 막대 표시
+            ShowPartyPortrait(mainPortrait, GameServices.Data.Database.GetCharacter(character?.characterId)); // 현재 메인으로 편성한 캐릭터 초상화
             runCurrency.text = hasStage ? $"RunCurrency {session.tempCurrency}" : ""; // 전투와 이동에서 같은 재화 잔액 표시
             RenderReward(session); // 현재 조우의 지급 결과와 클리어 정산 표시
             RenderSkills(session); // 대표 스킬 이름과 쿨타임 표시
             RenderEnemies(active); // 현재 전투에 등장하는 적과 행동 예고 표시
-            RenderDirections(); // 이동 가능한 방향과 각 방의 유형 표시
+            RenderDirections(); // 연결된 방의 실제 이동 방향만 표시
         } // 공통 HUD 갱신 끝
 
         private void RenderReward(SessionData session) // 실제로 지급한 방과 스테이지 보상 안내
@@ -272,49 +301,117 @@ namespace ProjectP.Gameplay.Stage // Gameplay 공통 화면 영역
             { // 스킬 슬롯 표시 시작
                 var passives = session?.party?.passives; // 실제 스테이지의 패시브 편성
                 var slot = i == 0 ? session?.party?.main : passives != null && i - 1 < passives.Count ? passives[i - 1] : null; // 메인과 패시브 순서의 자리 찾기
-                var skill = party?.SkillAt(i); // 전투에 편성된 실제 대표 스킬
+                var character = GameServices.Data.Database.GetCharacter(slot?.characterId); // 현재 슬롯에 배치된 캐릭터 원본
+                var skill = party?.SkillAt(i) ?? CharacterProfileService.FindSkill(character, slot?.skillId); // 전투 중과 탐험에서 같은 대표 스킬 정보
                 var remaining = party?.RemainingTurns(i) ?? 0; // 대표 스킬의 실제 남은 쿨타임
-                var name = slot?.characterId ?? (i == 0 ? "메인 스킬" : $"패시브 스킬 {i}"); // 캐릭터 식별자 또는 빈 슬롯 이름
-                if (skill != null) name += $" · {skill.EffectPreviewName}"; // 실제 대표 스킬 효과 표시
-                if (remaining > 0) name += $" · {remaining}턴"; // 쿨타임 수치 표시
-                skills[i].GetComponentInChildren<TMP_Text>().text = name; // 공통 고정 위치의 버튼 문구
+                var label = skill?.EffectPreviewName ?? (slot == null ? "빈 슬롯" : "대표 스킬"); // 내부 캐릭터 ID 대신 스킬 효과 안내
+                if (remaining > 0) label += $"\n{remaining}턴"; // 사용까지 남은 턴 안내
+                skills[i].GetComponentInChildren<TMP_Text>().text = label; // 효과 이름과 쿨타임 표기
+                ShowPartyPortrait(skillPortraits[i], character); // 실제로 배치된 슬롯의 초상화
+                ShowSkillIcon(skillIcons[i], skill); // 해당 대표 스킬의 시각 기호
                 skills[i].interactable = party?.CanUse(i, battleManager.Encounter, hasConnection) == true; // 파티 턴 제한과 현재 조작 가능 여부
             } // 스킬 슬롯 표시 끝
         } // 스킬 HUD 갱신 끝
+
+        private static void ShowPartyPortrait(Image image, CharacterData character) // 편성에 연결한 초상 또는 유형 아이콘
+        { // 파티 초상 표시 시작
+            var type = character?.Archetype switch // 아직 초상화가 없는 캐릭터의 유형
+            { // 유형별 기본 아이콘 선택 시작
+                CharacterArchetype.Physical => GemType.Physical, // 물리형 상징
+                CharacterArchetype.Magic => GemType.Magic, // 마법형 상징
+                CharacterArchetype.Survival => GemType.Heal, // 생존형 상징
+                _ => GemType.Balance // 보드 제어형 상징
+            }; // 유형별 기본 아이콘 선택 끝
+            var fallback = GameServices.Data.Database.GetGem(type); // 기존 보석 아이콘과 유형 색상
+            image.sprite = character != null ? character.Portrait ?? fallback?.Icon : null; // 원본 초상 또는 유형 아이콘
+            image.color = character?.Portrait != null ? Color.white : fallback?.Color ?? Color.white; // 초상은 원색으로 표시
+            image.enabled = image.sprite != null; // 편성하지 않은 슬롯의 이미지 숨김
+        } // 파티 초상 표시 끝
+
+        private void ShowSkillIcon(Image image, SkillData skill) // 실제 스킬 효과에 맞춘 아이콘과 색상
+        { // 대표 스킬 그림 선택 시작
+            var (sprite, color) = skill?.EffectKind switch // 효과 종류와 피해 유형에 맞는 그림
+            { // 스킬 아이콘 종류 선택 시작
+                SkillEffectKind.Damage when skill.DamageType == SkillDamageType.Physical => (swordIcon, new Color32(255, 173, 155, 255)), // 물리 공격
+                SkillEffectKind.Damage => (arcaneIcon, new Color32(153, 207, 255, 255)), // 마법 공격
+                SkillEffectKind.Shield or SkillEffectKind.GrantStatus => (shieldIcon, new Color32(161, 239, 197, 255)), // 보호막과 상태 효과
+                SkillEffectKind.Heal => (GameServices.Data.Database.GetGem(GemType.Heal)?.Icon, new Color32(161, 239, 197, 255)), // 체력 회복
+                SkillEffectKind.GrantActionPoints => (GameServices.Data.Database.GetGem(GemType.Balance)?.Icon, new Color32(255, 218, 153, 255)), // 행동력 증가
+                SkillEffectKind.CreateGems or SkillEffectKind.ConvertGems or SkillEffectKind.RandomizeGems => (crystalsIcon, new Color32(217, 182, 255, 255)), // 보석 생성과 변환
+                _ => (null, new Color32(255, 255, 255, 255)) // 비어 있는 대표 스킬
+            }; // 스킬 아이콘 종류 선택 끝
+            image.sprite = sprite; // 실제 스킬의 아이콘 지정
+            image.color = color; // 같은 역할의 시각적 색상
+            image.enabled = sprite != null; // 없는 스킬 그림 숨김
+        } // 대표 스킬 그림 선택 끝
 
         private void RenderEnemies(BattleEncounter active) // 현재 방의 살아 있는 적과 입력 상태 표시
         { // 적 HUD 표시 시작
             var canSelect = active?.Turns.Phase == BattleTurnPhase.PlayerInput; // 공격 대상을 고를 수 있는 턴 여부
             battlePass.interactable = canSelect; // 적 처리나 낙하 중 턴 넘기기 잠금
-            for (var i = 0; i < enemies.Length; i++) // 방에 배치한 적 카드만 표시
+            var placedCount = active?.EnemyCount ?? 0; // 카드를 배정받은 전투원 수
+            var aliveCount = 0; // 화면을 차지할 생존 적 수
+            for (var i = 0; i < placedCount; i++) // 전투 원본 순서로 생존 확인
+            { // 생존 수 집계 시작
+                if (active.IsEnemyAlive(i)) aliveCount++; // 처치된 적의 자리 제외
+            } // 생존 수 집계 끝
+            var width = aliveCount > 0 ? Mathf.Min(478f, (1700f - 18f * (aliveCount - 1)) / aliveCount) : 0f; // 생존 수에 맞춘 카드 폭
+            var displayIndex = 0; // 빈자리를 뺀 화면 배치 순번
+            for (var i = 0; i < enemies.Length; i++) // 원래 적 번호를 유지한 카드 갱신
             { // 개별 적 카드 화면 반영 시작
-                var hasEnemy = active != null && i < active.EnemyCount; // 이번 전투에 해당 순번이 있는지 확인
-                enemies[i].gameObject.SetActive(hasEnemy); // 배치된 자리만 화면에 노출
-                if (!hasEnemy) continue; // 빈 카드의 표시 생략
-                enemies[i].Show(activeEnemies[i], active.EnemyHp(i), active.EnemyAction(i), battleManager.Party.MainStats); // 방에서 읽은 적과 현재 행동 예고
-                enemies[i].ShowSelection(active.TargetIndex == i); // 플레이어 공격 대상 표시
-                enemies[i].GetComponent<Button>().interactable = canSelect && active.IsEnemyAlive(i); // 생존한 적에게만 대상 입력 허용
+                var card = enemies[i]; // 고정 적 번호에 연결된 HUD 카드
+                var visible = i < placedCount && active.IsEnemyAlive(i); // 현재 살아 있는 적만 표시 대상
+                card.GetComponent<Button>().interactable = visible && canSelect; // 숨긴 카드와 적 처리 중 클릭 잠금
+                card.gameObject.SetActive(visible); // 처치된 적의 그림과 클릭 영역 제거
+                if (!visible) continue; // 빈자리는 배치 순번에서 제외
+                card.PlaceInGameplay(width, (displayIndex - (aliveCount - 1) * 0.5f) * (width + 18f)); // 생존 적을 빈틈없이 가운데 정렬
+                displayIndex++; // 다음 생존 적의 화면 위치
+                card.Show(activeEnemies[i], active.EnemyHp(i), active.EnemyAction(i), battleManager.Party.MainStats); // 원래 적 번호의 체력과 행동 표시
+                card.ShowSelection(active.TargetIndex == i); // 움직인 카드에서도 같은 공격 대상 강조
             } // 개별 적 카드 화면 반영 끝
         } // 적 HUD 표시 끝
 
+        private void RefreshBoardLock() // 퍼즐판을 쓸 수 없는 상태에서 다음 행동 안내
+        { // 보드 잠금 안내 시작
+            if (boardLockHint == null) return; // 잠금 안내가 연결되지 않은 씬 제외
+            var hint = Stage?.State switch // 실제 게임 상황에 맞는 다음 행동 선택
+            { // 상황별 문구 시작
+                null => "허브로 돌아가 스테이지를 선택하세요.", // 스테이지 없이 게임 씬에 들어온 경우
+                GameplayStateType.Exploration => "화살표를 눌러 이동할 방을 선택하세요.", // 탐험의 연결 방향 안내
+                GameplayStateType.Battle or GameplayStateType.Boss when puzzle.CanAct || puzzle.IsResolving => null, // 입력 또는 보석 처리 애니메이션 중에는 보드 표시
+                GameplayStateType.Battle or GameplayStateType.Boss when !string.IsNullOrEmpty(battleError.text) => "위의 전투 안내를 확인하세요.", // 현재 전투를 시작하지 못한 경우
+                GameplayStateType.Battle or GameplayStateType.Boss => "다음 플레이어 턴을 기다리세요.", // 적 행동 등으로 잠긴 턴
+                GameplayStateType.Reward => "위의 전투 보상을 확인하세요.", // 전투 보상 확인과 정산 안내
+                GameplayStateType.Defeat => "재도전 버튼으로 전투를 다시 시작하세요.", // 패배한 방의 재도전 안내
+                GameplayStateType.Cleared => "스테이지 결과를 확인하고 허브로 돌아가세요.", // 클리어 후 다음 단계 안내
+                GameplayStateType.Shop => "상품을 구매하거나 상점에서 나가세요.", // 상점 이용 안내
+                GameplayStateType.Event => "위의 이벤트에서 행동을 선택하세요.", // 이벤트 선택지 안내
+                GameplayStateType.Recovery => "위에서 회복을 확인하세요.", // 회복 방의 다음 조작 안내
+                GameplayStateType.Story => "위의 이야기를 계속 읽으세요.", // 스토리 대화 진행 안내
+                _ => "위의 진행 안내를 확인하세요." // 추가 상태에도 공통 안내 제공
+            }; // 상황별 문구 끝
+            boardLockHint.transform.parent.gameObject.SetActive(hint != null); // 유효한 안내가 있을 때만 불투명 덮개 표시
+            if (hint != null) boardLockHint.text = hint; // 현재 화면에서 이어갈 행동 표시
+        } // 보드 잠금 안내 끝
+
+        private RoomData ConnectedRoom(int slot) // 고정 방향으로 연결된 다음 방 조회
+        { // 방향 슬롯과 실제 방 연결 시작
+            var direction = MoveDirections[slot]; // 왼쪽·위·오른쪽·아래 순서에 대응하는 좌표
+            return Stage?.Rooms.GetConnectedRoomInDirection(direction.X, direction.Y); // 해당 위치의 실제 연결만 반환
+        } // 방향 슬롯과 실제 방 연결 끝
+
         private void RenderDirections() // 현재 방에 연결된 이동 버튼 갱신
         { // 탐험 이동 표시 시작
-            var manager = Stage?.Rooms; // 현재 스테이지의 이동 정보
-            var current = manager?.Current; // 방향을 계산할 현재 방
-            for (var i = 0; i < roomButtons.Length; i++) // 최대 세 연결 방향 반복
+            for (var i = 0; i < roomButtons.Length; i++) // 네 방향의 고정 버튼 자리 반복
             { // 연결된 방향의 표시 시작
-                var target = current != null && i < manager.Connections.Count ? manager.GetRoom(manager.Connections[i]) : null; // 연결 후보 존재 확인
-                roomButtons[i].gameObject.SetActive(target != null); // 연결하지 않은 방향의 버튼 숨김
-                if (target == null) continue; // 빈 버튼에는 안내 문구 생략
-                var direction = target.y > current.y ? "↑" : target.y < current.y ? "↓" : target.x > current.x ? "→" : "←"; // 인접 방의 실제 이동 방향
-                roomButtons[i].GetComponentInChildren<TMP_Text>().text = $"{direction}  {RoomLabel(target.VisibleType)}"; // 구체적인 적·보상 없이 방 종류만 표시
+                roomButtons[i].gameObject.SetActive(ConnectedRoom(i) != null); // 연결된 화살표만 표시하고 방 유형은 숨김
             } // 연결된 방향의 표시 끝
         } // 탐험 이동 표시 끝
 
         private void Move(int slot) // 누른 방향의 유효한 방으로 이동
         { // 이동 버튼 처리 시작
-            var rooms = Stage?.Rooms.Connections; // 현재 방에서 갈 수 있는 방 목록
-            if (rooms == null || slot >= rooms.Count || !Stage.TryMoveTo(rooms[slot])) return; // 실제 연결을 통과할 수 있는 방만 이동
+            var destination = ConnectedRoom(slot); // 고정 방향에 대응하는 실제 방
+            if (destination == null || !Stage.TryMoveTo(destination.roomId)) return; // 연결된 방을 정상 상태에서만 열기
             GameServices.Audio.PlayCue(GameSound.Ui); // 정상 이동의 메뉴 확인음
             tutorial.Record(TutorialAction.Move); // 실제로 성공한 이동 조작의 튜토리얼 기록
         } // 이동 버튼 처리 끝
@@ -415,7 +512,7 @@ namespace ProjectP.Gameplay.Stage // Gameplay 공통 화면 영역
             _ => 0 // 이동 패널과 추후 확장할 방 유형
         }; // 단계별 패널 색인 끝
 
-        private static string RoomLabel(RoomType type) => type switch // 탐험에서 공개할 방 종류 이름
+        private static string RoomLabel(RoomType type) => type switch // 진입한 현재 방의 종류 이름
         { // 탐험 방 이름 시작
             RoomType.Battle => "전투", // 일반 전투 방
             RoomType.EliteBattle => "정예", // 정예 전투 방

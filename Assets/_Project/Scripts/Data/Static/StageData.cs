@@ -12,6 +12,7 @@ namespace ProjectP.Data // 스테이지 원본 데이터 영역
         [SerializeField] private string stageId; // 스테이지 식별자
         [SerializeField] private string chapterId; // 소속 챕터 식별자
         [SerializeField, Min(1)] private int stageIndexInChapter = 1; // 챕터 안의 스테이지 순번
+        [SerializeField] private Sprite battleBackground; // 이 스테이지의 전투 배경 그림
         [SerializeField, Min(2)] private int minRoomCount = 6; // 입구를 포함한 전체 방의 최소 수
         [SerializeField, Min(2)] private int maxRoomCount = 8; // 미선택 방을 포함한 전체 방의 최대 수
         [SerializeField] private List<StageRoomDefinition> roomPool = new List<StageRoomDefinition>(); // 타입과 가중치가 있는 방 후보
@@ -30,6 +31,7 @@ namespace ProjectP.Data // 스테이지 원본 데이터 영역
         public int ChapterNumber => chapterId != null && chapterId.StartsWith("CHAPTER_", StringComparison.Ordinal) // 표준 챕터 식별자 확인
             && int.TryParse(chapterId.AsSpan("CHAPTER_".Length), out var number) && number > 0 ? number : 0; // 유효한 챕터 진행 번호
         public int StageIndexInChapter => stageIndexInChapter; // 챕터 안의 진행 순번
+        public Sprite BattleBackground => battleBackground; // 일반 전투와 보스가 공유하는 배경 그림
         public int MinRoomCount => minRoomCount; // 생성할 전체 방 수의 하한
         public int MaxRoomCount => maxRoomCount; // 생성할 전체 방 수의 상한
         public IReadOnlyList<StageRoomDefinition> RoomPool => roomPool; // 무작위 방을 고를 후보 목록

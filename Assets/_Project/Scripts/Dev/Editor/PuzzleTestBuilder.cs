@@ -349,7 +349,7 @@ namespace ProjectP.EditorTools
             var theme = ui.Theme;
             var tab = UIFactory.Rect("ActionPoints", parent);
             UIFactory.Place(tab, new Vector2(360f, 64f), new Vector2(x, y)); // 보드를 가리지 않는 좌표 사용
-            tab.localScale = Vector3.one * scale; // 정식 Gameplay의 왼쪽 칸에 맞춘 크기
+            tab.localScale = Vector3.one * scale; // 각 씬의 퍼즐판에 맞춘 행동력 표시 크기
 
             var layout = tab.gameObject.AddComponent<HorizontalLayoutGroup>();
             layout.padding = new RectOffset(28, 28, 0, 0);
