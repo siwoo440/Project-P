@@ -24,6 +24,7 @@ namespace ProjectP.Data
         public StageMap map; // 미방문 방까지 포함한 생성 맵과 현재 방 상태
         public List<RoomBattleProgress> battleRecords = new List<RoomBattleProgress>(); // 방·조우별 전투와 보상 처리 기록
         public List<RoomShopProgress> shopStates = new List<RoomShopProgress>(); // 방별 상품 목록·구매·갱신 상태
+        public List<string> storyFlags = new List<string>(); // 현재 도전에서 완료한 이야기 플래그
 
         /// <summary>연결된 방의 후퇴와 재방문을 포함한 이동 기록. 기획서 3.1.2</summary>
         public List<int> visitedPath = new List<int>();

@@ -24,11 +24,14 @@ namespace ProjectP.Data // 런타임 탐험 데이터 영역
         public List<string> enemyIds = new List<string>(); // 적 배치 순서
         public string eventId; // 연결된 이벤트
         public string eventChoiceId; // 처리한 사건의 선택 결과
+        public string storyId; // 방에서 읽을 스토리 식별자
+        public int storyPage; // 이어하기에서 복원할 현재 페이지
+        public int recoveryPercent; // 현재 회복 방의 최대 체력 비율
         public string shopId; // 연결된 상점
         public string rewardId; // 연결된 방 보상
         public string entryCondition; // 방 진입 조건 식별자
         public string exitCondition; // 방 종료 조건 식별자
-        public bool isEmpty; // 완료한 전투 뒤 적이 없는 상태
+        public bool isEmpty; // 전투나 상호작용을 완료한 빈 방 상태
         public bool isRespawnedBattle; // 이 방의 최근 전투가 재등장인지 구분
         public int respawnRollCount; // 빈 방 재입장마다 쌓을 재등장 판정 횟수
 

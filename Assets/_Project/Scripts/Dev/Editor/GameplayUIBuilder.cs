@@ -100,7 +100,18 @@ namespace ProjectP.EditorTools // 정식 Gameplay 씬 조립 영역
                 option.GetComponentInChildren<TMP_Text>().fontSize = 20f; // 일반 버튼보다 긴 결과의 글자 크기
                 eventOptions[index] = option; // 실제 선택지 설정을 연결할 버튼
             } // 사건 선택 버튼 조립 끝
-            var statePanels = new[] { exploration.gameObject, battle.gameObject, reward.gameObject, defeat.gameObject, cleared.gameObject, shop.gameObject, eventPanel.gameObject }; // 공통 HUD의 상태 패널 표시 순서
+            var (recovery, recoveryText) = StatePanel(ui, root.transform, "GameplayRecovery", "회복", ""); // 보드 위 체력 회복 안내
+            var recoveryConfirm = AddButton(ui, recovery, "GameplayRecoveryConfirm", "확인", new Vector2(0f, -73f)); // 현재 방의 회복 확정
+            var story = ui.Card("GameplayStory", root.transform, new Vector2(1100f, 355f), new Vector2(0f, 220f)); // 중앙 삽화와 아래 대화의 스토리 패널
+            var storyTitle = ui.Text("GameplayStoryTitle", story, "", 34f, ui.Theme.textPrimary, FontStyles.Bold); // 장면 제목과 페이지 위치
+            UIFactory.Place(storyTitle.rectTransform, new Vector2(940f, 46f), new Vector2(0f, 144f)); // 스토리 상단 장면 이름
+            var storyIllustration = UIFactory.Image("GameplayStoryIllustration", story, null, Color.white); // 원본의 장면별 이미지 표시
+            storyIllustration.preserveAspect = true; // 장면 삽화 종횡비 유지
+            UIFactory.Place(storyIllustration.rectTransform, new Vector2(404f, 135f), new Vector2(0f, 37f)); // 대화 위의 중앙 삽화
+            var storyText = ui.Text("GameplayStoryText", story, "", 24f, ui.Theme.textSecondary); // 현재 장면의 대사
+            UIFactory.Place(storyText.rectTransform, new Vector2(970f, 67f), new Vector2(0f, -74f)); // 중앙 삽화 아래의 대화 영역
+            var storyNext = AddButton(ui, story, "GameplayStoryNext", "다음", new Vector2(0f, -139f)); // 대화 진행 버튼
+            var statePanels = new[] { exploration.gameObject, battle.gameObject, reward.gameObject, defeat.gameObject, cleared.gameObject, shop.gameObject, eventPanel.gameObject, recovery.gameObject, story.gameObject }; // 공통 HUD의 상태 패널 표시 순서
             foreach (var panel in statePanels) panel.SetActive(false); // 세션 처리 전 겹쳐 보이는 패널 방지
 
             UIFactory.Wire(board, ("cancelOverlay", PuzzleTestBuilder.BuildCancelOverlay(ui, root.transform))); // 공통 보드 외부 취소 표시
@@ -115,6 +126,7 @@ namespace ProjectP.EditorTools // 정식 Gameplay 씬 조립 영역
             UIFactory.WireArray(controller, "shopOffers", shopOffers); // 네 정식 슬롯 직렬화
             UIFactory.Wire(controller, ("eventTitle", eventTitle), ("eventDescription", eventDescription)); // 사건별 표시 문구 연결
             UIFactory.WireArray(controller, "eventOptions", eventOptions); // 사건 선택 순서와 버튼 연결
+            UIFactory.Wire(controller, ("recoveryText", recoveryText), ("recoveryConfirm", recoveryConfirm), ("storyTitle", storyTitle), ("storyText", storyText), ("storyIllustration", storyIllustration), ("storyNext", storyNext)); // 회복 확정과 스토리 진행 연결
             UIFactory.WireArray(controller, "skills", skills); // 실제 공통 스킬 사용 연결
             UIFactory.WireArray(controller, "enemies", enemyCards); // 적 행동과 대상 선택 표시 연결
             UIFactory.WireArray(controller, "roomButtons", rooms); // 이동 방향 버튼을 현재 방 연결과 연동

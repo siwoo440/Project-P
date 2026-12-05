@@ -36,8 +36,8 @@ namespace ProjectP.Data
         Shop,
         Event,
         Reward,
-        Recovery,   // 확장 예정
-        Story,      // 확장 예정
+        Recovery,   // 회복 결과 확인
+        Story,      // 스토리 장면 진행
         Boss,       // 확장 예정
         Defeat,     // 현재 전투 패배·재도전
         Cleared     // 스테이지 완료

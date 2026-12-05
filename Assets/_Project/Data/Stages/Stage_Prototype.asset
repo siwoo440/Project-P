@@ -67,6 +67,18 @@ MonoBehaviour:
     enemyGroupId:
     enemyIds: []
     eventId:
+    recoveryPercent: 30
+    shopId:
+    rewardId:
+    entryCondition:
+    exitCondition:
+  - roomId: PROTO_STORY
+    roomType: 7
+    weight: 10
+    enemyGroupId:
+    enemyIds: []
+    eventId:
+    storyId: PROTO_STORY_01
     shopId:
     rewardId:
     entryCondition:

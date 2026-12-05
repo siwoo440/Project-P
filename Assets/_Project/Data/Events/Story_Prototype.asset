@@ -1,0 +1,21 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: bf20976150e64130b2a665ab75f57f5b, type: 3}
+  m_Name: Story_Prototype
+  m_EditorClassIdentifier: ProjectP.Runtime::ProjectP.Data.StoryData
+  id: PROTO_STORY_01
+  title: 꺼져 가는 지역 핵심
+  illustration: {fileID: 21300000, guid: d71ec40ef59de664ca4afc424130ffc6, type: 3}
+  completionFlag: PROTO_CORE_TRACES
+  pages:
+  - 갈라진 벽 너머에서 빛이 깜빡입니다. 이곳을 지키던 핵심이 아직 남아 있습니다.
+  - 파티는 균열의 근원을 기록합니다. 다음 방으로 이어지는 길이 보입니다.

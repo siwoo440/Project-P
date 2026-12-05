@@ -39,6 +39,12 @@ namespace ProjectP.Gameplay.Stage // Gameplay 공통 화면 영역
         [SerializeField] private TMP_Text eventTitle; // 이벤트 이름
         [SerializeField] private TMP_Text eventDescription; // 선택 전 상황 안내
         [SerializeField] private Button[] eventOptions; // 표시 순서대로 연결한 선택 버튼
+        [SerializeField] private TMP_Text recoveryText; // 현재 방의 실제 회복 체력 표시
+        [SerializeField] private Button recoveryConfirm; // 회복 확정과 탐험 복귀
+        [SerializeField] private TMP_Text storyTitle; // 대화 페이지가 속한 장면 이름
+        [SerializeField] private TMP_Text storyText; // 현재 대사와 진행 페이지
+        [SerializeField] private Image storyIllustration; // 장면의 선택적인 중앙 삽화
+        [SerializeField] private Button storyNext; // 다음 대화 또는 장면 종료
         private BattleManager battleManager; // 현재 방 전투를 실행하는 공통 관리자
         private EnemyData[] activeEnemies; // 현재 방이 지정한 적 에셋 순서
         private int stageMaxHp; // 편성 패시브를 반영해 표시할 최대 체력
@@ -55,7 +61,7 @@ namespace ProjectP.Gameplay.Stage // Gameplay 공통 화면 영역
             if (session != null) // 진입할 스테이지가 준비된 경우
             { // 스테이지 시작 준비
                 var definition = database.GetStage(session.stageId); // 세션이 요청한 스테이지 정의
-                Stage = new StageManager(session, definition, id => database.GetReward(id)?.Values, database.GetEvent); // 세션과 정의에 따른 보상·이벤트 구성
+                Stage = new StageManager(session, definition, id => database.GetReward(id)?.Values, database.GetEvent, database.GetStory); // 세션과 현재 방 콘텐츠 구성
                 stageMaxHp = session.party?.main != null && session.party.passives?.Count == PartyFormation.PassiveSlotCount // 저장한 정상 편성 검사
                     ? new BattleParty(database, session.party).MainStats.MaxHp : session.party?.main?.maxHp ?? 0; // 탐험과 상점에서 전투와 같은 최대 체력 사용
                 var restored = Stage.RestoreCheckpointState(); // 저장한 일반 전투 보상 방을 이동 화면으로 복원
@@ -80,8 +86,10 @@ namespace ProjectP.Gameplay.Stage // Gameplay 공통 화면 영역
             for (var index = 0; index < eventOptions.Length; index++) // 선택 버튼을 대응하는 사건 설정에 연결
             { // 이벤트 버튼 연결 시작
                 var slot = index; // 버튼별 고정 선택 순서
-                eventOptions[index].onClick.AddListener(() => SelectEvent(slot)); // 선택 조건의 확인과 저장
+                eventOptions[index].onClick.AddListener(() => CommitInteraction(() => Stage.TryChooseEvent(slot, stageMaxHp, GameServices.Save.SaveCheckpoint))); // 선택 조건의 확인과 저장
             } // 이벤트 버튼 연결 끝
+            recoveryConfirm.onClick.AddListener(() => CommitInteraction(() => Stage.TryRecover(stageMaxHp, GameServices.Save.SaveCheckpoint))); // 회복 결과를 저장한 뒤 이동
+            storyNext.onClick.AddListener(() => CommitInteraction(() => Stage.TryAdvanceStory(GameServices.Save.SaveCheckpoint))); // 다음 대화 위치 또는 완료 저장
             for (var i = 0; i < skills.Length; i++) // 대표 스킬 버튼마다 슬롯 연결
             { // 대표 스킬 입력 등록 시작
                 var slot = i; // 현재 버튼에 해당하는 대표 스킬 순번
@@ -119,7 +127,7 @@ namespace ProjectP.Gameplay.Stage // Gameplay 공통 화면 영역
             { // 현재 방 전투 시작
                 StartRoomBattle(); // 실제 편성과 적 배치로 새 보드 생성
             } // 현재 방 전투 시작 끝
-            if (checkpoint && state is GameplayStateType.Exploration or GameplayStateType.Battle or GameplayStateType.Reward or GameplayStateType.Shop or GameplayStateType.Event) SaveCheckpoint(); // 이동·전투·방 패널 진입의 자동 저장
+            if (checkpoint && state is GameplayStateType.Exploration or GameplayStateType.Battle or GameplayStateType.Reward or GameplayStateType.Shop or GameplayStateType.Event or GameplayStateType.Recovery or GameplayStateType.Story) SaveCheckpoint(); // 이동과 방 패널 진입의 자동 저장
             if (state != GameplayStateType.Battle && battleManager.Party != null) // 승패 이후 현재 전투에서 나가는 경우
             { // 이전 전투 정리 시작
                 activeEnemies = null; // 화면에서 이전 적 배치 해제
@@ -190,6 +198,8 @@ namespace ProjectP.Gameplay.Stage // Gameplay 공통 화면 영역
             for (var i = 0; i < statePanels.Length; i++) statePanels[i].SetActive(hasStage && i == panelIndex); // 현재 Gameplay 상태 패널만 표시
             if (state == GameplayStateType.Shop) RenderShop(); // 진열과 구매 가능 상태 표시
             if (state == GameplayStateType.Event) RenderEvent(); // 사건 원본과 조건에 맞는 선택지 표시
+            if (state == GameplayStateType.Recovery) recoveryText.text = $"회복량 {Stage.RecoveryAmount(stageMaxHp)} HP"; // 현재 메인 캐릭터의 실제 회복량
+            if (state == GameplayStateType.Story) RenderStory(); // 스토리의 현재 페이지 복원
 
             var character = session?.party?.main; // 공통 메인 캐릭터 능력치 사본
             var room = Stage?.Rooms.Current; // 실제로 현재 들어와 있는 방
@@ -327,19 +337,20 @@ namespace ProjectP.Gameplay.Stage // Gameplay 공통 화면 영역
             } // 개별 상품 표시 끝
         } // 진열 표시 끝
 
-        private void SelectEvent(int slot) // 실제 이벤트 선택의 저장과 화면 전환
-        { // 이벤트 입력 처리 시작
-            try // 사건 조건과 결과를 한 번에 저장
-            { // 이벤트 저장 시작
-                if (Stage?.TryChooseEvent(slot, stageMaxHp, GameServices.Save.SaveCheckpoint) == true) checkpointFailed = false; // 확정한 사건의 이전 오류 해제
-            } // 이벤트 저장 끝
+        private void CommitInteraction(Func<bool> commit) // 방별 상호작용의 저장과 화면 전환
+        { // 방 상호작용 처리 시작
+            if (Stage == null) return; // 활성 도전 없이 누른 요청 제외
+            try // 방에서 선택한 행동을 한 번에 저장
+            { // 방 결과 저장 시작
+                if (commit()) checkpointFailed = false; // 확정한 방 상호작용의 이전 오류 해제
+            } // 방 결과 저장 끝
             catch (Exception error) when (error is IOException or UnauthorizedAccessException) // 재시도가 가능한 파일 저장 실패
             { // 저장 오류 처리 시작
-                checkpointFailed = true; // 사건 화면 유지와 헤더의 오류 안내
-                Debug.LogWarning($"이벤트 저장 실패 · {error.Message}"); // 검증 로그에 저장 실패 원인 표시
+                checkpointFailed = true; // 현재 패널 유지와 헤더의 오류 안내
+                Debug.LogWarning($"방 진행 저장 실패 · {error.Message}"); // 검증 로그에 저장 실패 원인 표시
             } // 저장 오류 처리 끝
-            if (Stage != null) Render(Stage.State); // 저장 결과에 맞는 현 상태 표시
-        } // 이벤트 입력 처리 끝
+            Render(Stage.State); // 저장 결과에 맞는 현 상태 표시
+        } // 방 상호작용 처리 끝
 
         private void RenderEvent() // 사건 설정과 현재 세션에 맞춘 선택 표시
         { // 이벤트 패널 표기 시작
@@ -359,6 +370,18 @@ namespace ProjectP.Gameplay.Stage // Gameplay 공통 화면 영역
             } // 선택지 표기 끝
         } // 이벤트 패널 표기 끝
 
+        private void RenderStory() // 현재 이야기와 페이지를 실제 패널에 표시
+        { // 스토리 표시 시작
+            var data = Stage.CurrentStory; // 방에 배치된 이야기 원본
+            var count = data?.Pages.Count ?? 0; // 이어서 읽을 수 있는 페이지 수
+            var page = Mathf.Clamp(Stage.Rooms.Current.storyPage, 0, Math.Max(0, count - 1)); // 이전 저장이 가리키는 표시 페이지
+            storyTitle.text = count > 0 ? $"{data.Title} · {page + 1}/{count}" : "스토리"; // 장면 이름과 읽고 있는 위치
+            storyText.text = count > 0 ? data.Pages[page] : "이 방의 이야기가 끝났습니다."; // 실제 대사 또는 누락 원본의 종료 안내
+            storyIllustration.sprite = data?.Illustration; // 원본에서 지정한 장면 삽화
+            storyIllustration.enabled = storyIllustration.sprite != null; // 이미지가 없는 장면에 불필요한 영역 표시 방지
+            storyNext.GetComponentInChildren<TMP_Text>().text = page < count - 1 ? "다음" : "계속"; // 다음 대사와 탐험 복귀의 구분
+        } // 스토리 표시 끝
+
         private static int PanelIndex(GameplayStateType state) => state switch // 공통 Gameplay 상태의 표시 패널
         { // 단계별 패널 색인 시작
             GameplayStateType.Battle => 1, // 전투 패널
@@ -367,6 +390,8 @@ namespace ProjectP.Gameplay.Stage // Gameplay 공통 화면 영역
             GameplayStateType.Cleared => 4, // 스테이지 완료 패널
             GameplayStateType.Shop => 5, // 스테이지 내 상품 및 갱신 조작
             GameplayStateType.Event => 6, // 사건 설명과 선택지
+            GameplayStateType.Recovery => 7, // 체력 회복과 확인
+            GameplayStateType.Story => 8, // 스토리 장면과 대화
             _ => 0 // 이동 패널과 추후 확장할 방 유형
         }; // 단계별 패널 색인 끝
 

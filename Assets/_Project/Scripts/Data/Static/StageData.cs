@@ -52,6 +52,8 @@ namespace ProjectP.Data // 스테이지 원본 데이터 영역
         [SerializeField] private string enemyGroupId; // 일반·정예·보스 전투의 적 그룹
         [SerializeField] private List<string> enemyIds; // 실제 전투에 넘길 적 식별자와 순서
         [SerializeField] private string eventId; // 이벤트 방의 콘텐츠 식별자
+        [SerializeField] private string storyId; // 스토리 방의 장면 식별자
+        [SerializeField, Range(0, 100)] private int recoveryPercent; // 메인 체력의 회복 비율
         [SerializeField] private string shopId; // 상점 방의 상품 풀 식별자
         [SerializeField] private string rewardId; // 해당 방의 보상 식별자
         [SerializeField] private string entryCondition; // 방 진입 제약을 지정할 식별자
@@ -68,6 +70,7 @@ namespace ProjectP.Data // 스테이지 원본 데이터 영역
         public string Id => roomId; // 원본 방 후보 식별자
         public RoomType Type => roomType; // 배치된 방의 원래 유형
         public int Weight => weight; // 무작위로 방을 고를 가중치
+        public int RecoveryPercent => recoveryPercent; // 이전에 저장한 회복 방의 설정 복원
 
         public RoomData CreateRoom(int id, int x, int y) // 스테이지 원본을 실제 방 노드 한 곳으로 복사
         { // 방 사본 생성 시작
@@ -81,6 +84,8 @@ namespace ProjectP.Data // 스테이지 원본 데이터 영역
                 enemyGroupId = enemyGroupId, // 이번 방에 지정한 적 그룹
                 enemyIds = enemyIds == null ? new List<string>() : new List<string>(enemyIds), // 배치할 적들의 순서
                 eventId = eventId, // 선택한 이벤트 참조
+                storyId = storyId, // 선택한 스토리 참조
+                recoveryPercent = recoveryPercent, // 회복 방의 최대 체력 비율
                 shopId = shopId, // 선택한 상품 풀 참조
                 rewardId = rewardId, // 선택한 방 보상 참조
                 entryCondition = entryCondition, // 방 내용에 정해진 진입 조건

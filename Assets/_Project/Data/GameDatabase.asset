@@ -47,3 +47,5 @@ MonoBehaviour:
   - {fileID: 11400000, guid: ddb6eec8314525ca1165c67b6b129e29, type: 2}
   events:
   - {fileID: 11400000, guid: b5020dbe8994410f8c30d42cb639e005, type: 2}
+  stories:
+  - {fileID: 11400000, guid: 828647cf5bd04bdab77750cfff75b03b, type: 2}

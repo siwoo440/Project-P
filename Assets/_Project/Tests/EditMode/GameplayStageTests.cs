@@ -316,6 +316,57 @@ namespace ProjectP.Tests.EditMode // 스테이지 화면 검증 영역
             yield return new ExitPlayMode(); // 씬 통합 검증 종료
         } // 사건 통합 검사 끝
 
+        [UnityTest] // 두 방의 실제 버튼·체력·페이지·저장 확인
+        public IEnumerator Gameplay_RecoveryAndStoryResumeWithoutRepeating() // 회복량과 대화 위치 통합 검증
+        { // 회복·스토리 통합 검사 시작
+            EditorSceneManager.OpenScene("Assets/_Project/Scenes/00_Boot.unity"); // 정식 Boot 진입
+            yield return new EnterPlayMode(); // 실제 Gameplay 실행
+            yield return WaitForScene(SceneNames.Title); // 저장 서비스 준비 대기
+            InitializeIsolatedProfile(); // 테스트 전용 저장 영역
+            GameServices.Save.Data.hubPartyIds = new List<string> { "CH001", "CH006", "CH009", "CH013" }; // 검증 편성
+            GameServices.Save.Data.clearedStageIds.Add("STAGE_PROTO_01"); // 공식 스테이지 재도전 준비
+            Assert.IsTrue(GameServices.Scenes.Load(SceneNames.MainHub)); // 정식 허브 열기
+            yield return WaitForScene(SceneNames.MainHub); // 선택 UI 초기화 대기
+            EnterStageFromCatalog(); // 공개 스테이지 버튼으로 입장
+            yield return WaitForScene(SceneNames.Gameplay); // 현재 도전의 Gameplay 초기화
+            var stage = Object.FindFirstObjectByType<GameplayUIController>().Stage; // 실제 화면의 도전 관리자
+            var maxHp = stage.Session.mainCurrentHp; // 도전 시작 체력
+            stage.Session.mainCurrentHp = maxHp - 1; // 회복의 최대 체력 상한 검증 준비
+            var recovery = stage.Rooms.Connections[0]; // 입구와 붙은 첫 회복 방
+            var room = stage.Rooms.GetRoom(recovery); // 현재 회복 상태를 기록할 방
+            room.roomType = RoomType.Recovery; // 배치 시드와 독립된 확정 방 종류
+            room.recoveryPercent = 30; // 원본과 같은 체력 비율
+            ClickRoom(stage, recovery); // 실제 UI에서 회복 방 진입
+            Assert.AreEqual(GameplayStateType.Recovery, stage.State); // 회복 패널 상태 전환
+            Assert.IsFalse(Object.FindFirstObjectByType<PuzzleManager>().CanAct); // 회복 중 퍼즐 입력 잠금
+            Assert.AreEqual(1, stage.RecoveryAmount(maxHp)); // 잃은 실제 체력까지만 회복
+            ClickGameplay("GameplayRecoveryConfirm"); // 현재 방 회복 확정
+            Assert.AreEqual(maxHp, ReadTestSave().suspendedSession.mainCurrentHp); // 회복 체력의 파일 저장
+            ClickRoom(stage, 0); // 회복 방에서 입구로 복귀
+            ClickRoom(stage, recovery); // 같은 방 재방문
+            Assert.AreEqual(GameplayStateType.Exploration, stage.State); // 중복 회복 없이 이동 유지
+            ClickRoom(stage, 0); // 다음 이야기 방의 검증을 위한 입구 복귀
+            room.roomType = RoomType.Story; // 같은 연결을 실제 이야기 방으로 변경
+            room.isEmpty = false; // 미확인 이야기 초기 상태
+            room.storyId = "PROTO_STORY_01"; // 등록된 두 페이지 스토리 원본
+            ClickRoom(stage, recovery); // 실제 UI로 스토리 진입
+            Assert.AreEqual(GameplayStateType.Story, stage.State); // 같은 씬 스토리 패널 확인
+            Assert.IsNotNull(GameObject.Find("GameplayStoryIllustration").GetComponent<Image>().sprite); // 원본 삽화 표시
+            ClickGameplay("GameplayStoryNext"); // 두 번째 페이지까지 읽고 대기
+            Assert.AreEqual(1, ReadTestSave().suspendedSession.map.rooms[recovery].storyPage); // 읽던 위치의 파일 저장
+            yield return ResumeFromDisk(); // 실제 타이틀에서 중단 스테이지 이어하기
+            stage = Object.FindFirstObjectByType<GameplayUIController>().Stage; // 이어하기로 복원한 새 도전
+            Assert.AreEqual(GameplayStateType.Story, stage.State); // 중단한 스토리 패널 재개
+            Assert.AreEqual(1, stage.Rooms.Current.storyPage); // 이미 읽은 앞 페이지 건너뜀
+            ClickGameplay("GameplayStoryNext"); // 마지막 대화 확인
+            Assert.AreEqual(GameplayStateType.Exploration, stage.State); // 같은 씬의 이동 패널로 돌아감
+            CollectionAssert.AreEqual(new[] { "PROTO_CORE_TRACES" }, ReadTestSave().suspendedSession.storyFlags); // 실제 완료 플래그 확정
+            ClickRoom(stage, 0); // 초기 위치로 돌아가기
+            ClickRoom(stage, recovery); // 읽은 같은 이야기 방 재방문
+            Assert.AreEqual(GameplayStateType.Exploration, stage.State); // 이미 완료한 이야기 재생 방지
+            yield return new ExitPlayMode(); // 검증 전용 도전 종료
+        } // 회복·스토리 통합 검사 끝
+
         private static void ChooseEventWithFailedSave() // 실제 도전 상태에서 파일 오류 재현
         { // 저장 오류 시뮬레이션 시작
             var stage = Object.FindFirstObjectByType<GameplayUIController>().Stage; // 씬의 현재 사건
@@ -520,7 +571,8 @@ namespace ProjectP.Tests.EditMode // 스테이지 화면 검증 영역
                 Assert.That(slot, Is.GreaterThanOrEqualTo(0)); // 화면에 유효한 방향인지 확인
                 var button = GameObject.Find($"GameplayMove{slot + 1}").GetComponent<Button>(); // 정식 Gameplay 이동 버튼
                 Assert.IsTrue(button.interactable); // 유효한 연결 방향만 표시되는지 확인
-                if (stage.Rooms.GetRoom(destination).VisibleType == RoomType.Event) stage.Rooms.GetRoom(destination).roomType = RoomType.Empty; // 전투 보상 검사에서 별개 사건의 재화 제외
+                var intermediate = stage.Rooms.GetRoom(destination); // 검증 경로에 무작위로 배치된 방
+                if (intermediate.VisibleType is RoomType.Event or RoomType.Story or RoomType.Recovery) intermediate.roomType = RoomType.Empty; // 전투 전용 검사에서 별개 방 상호작용 제외
                 button.onClick.Invoke(); // 씬의 실제 이동 입력 사용
                 Assert.AreEqual(destination, stage.Session.currentRoomIndex); // 선택한 방으로 들어갔는지 확인
                 if (stage.State == GameplayStateType.Shop) GameObject.Find("GameplayShopLeave").GetComponent<Button>().onClick.Invoke(); // 실제 경로의 상점을 나가고 이동 계속

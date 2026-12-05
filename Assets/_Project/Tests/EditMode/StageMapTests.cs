@@ -136,6 +136,21 @@ namespace ProjectP.Tests.EditMode // 랜덤 스테이지 규칙 검증
             Assert.AreEqual(GameplayStateType.Event, stage.State); // 같은 씬의 사건 선택 상태
         } // 사건 방 진입 검사 끝
 
+        [Test] // 회복 방의 공통 패널 진입
+        public void RecoveryRoom_OpensRecovery() => AssertRoomInteraction(RoomType.Recovery, GameplayStateType.Recovery); // 같은 씬의 회복 상태 확인
+
+        [Test] // 스토리 방의 공통 패널 진입
+        public void StoryRoom_OpensStory() => AssertRoomInteraction(RoomType.Story, GameplayStateType.Story); // 같은 씬의 스토리 상태 확인
+
+        private static void AssertRoomInteraction(RoomType roomType, GameplayStateType state) // 탐험에서 방 상호작용 전환 검사
+        { // 방 유형 검사 시작
+            var map = ConnectedFixture(0f); // 연결이 확정된 스테이지 지도
+            map.rooms[1].roomType = roomType; // 검증하려는 첫 방 유형
+            var stage = new StageManager(new SessionData { map = map }); // 실제 도전과 같은 상태 관리
+            Assert.IsTrue(stage.TryMoveTo(1)); // 연결된 방으로 실제 이동
+            Assert.AreEqual(state, stage.State); // 공통 화면에서 기대한 방 상태
+        } // 방 유형 검사 끝
+
         private static List<int> Reachable(StageMap map) // 입구에서 방문 가능한 모든 방 탐색
         { // 연결 범위 조회 시작
             var visited = new List<int> { 0 }; // 입구 방문 표시
