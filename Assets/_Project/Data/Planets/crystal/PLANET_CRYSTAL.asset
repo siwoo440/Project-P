@@ -1,0 +1,29 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 481201be4c5f4ffaa97af1b6bd2bfd0a, type: 3}
+  m_Name: PLANET_CRYSTAL
+  m_EditorClassIdentifier: ProjectP.Runtime::ProjectP.Data.PlanetData
+  planetId: PLANET_CRYSTAL
+  displayName: "\uC218\uC815\uC758 \uD589\uC131"
+  theme: "\uC218\uC815 \uB3D9\uAD74\uACFC \uBE5B\uB098\uB294 \uAD11\uB9E5"
+  portrait: {fileID: 21300000, guid: 427506a7b00251f6aca82a0b165fac5b, type: 3}
+  stages:
+  - {fileID: 11400000, guid: 54a933e3c9239814d88662c28a169610, type: 2}
+  - {fileID: 11400000, guid: 6b1deab1db4ca664684970bfe9be2beb, type: 2}
+  - {fileID: 11400000, guid: 949ccee5ab174b14ca9c91fc018eebb2, type: 2}
+  - {fileID: 11400000, guid: 83fed731b09927d4387eaf730e8349ce, type: 2}
+  - {fileID: 11400000, guid: b07a016a95ce1c049a7495442c13fbe2, type: 2}
+  - {fileID: 11400000, guid: 2cd369e1ae8af5b4db1203225f871d2f, type: 2}
+  - {fileID: 11400000, guid: 53319d0ccbad433439703b70a2e8f2fd, type: 2}
+  - {fileID: 11400000, guid: c5f965146ca4a2d459c49754db5731ba, type: 2}
+  - {fileID: 11400000, guid: 3fb73d7836b964549a2784a2b632805d, type: 2}
+  - {fileID: 11400000, guid: c41ae10dfc72d7840bac0984840a6020, type: 2}

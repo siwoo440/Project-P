@@ -11,7 +11,7 @@ namespace ProjectP.Gameplay.Stage // 메인 허브와 스테이지 진입 연결
     public static class StageEntry // 실제 스테이지 입장을 준비하고 씬 사이에서 전달
     { // 입장 처리 시작
         public static bool IsUnlocked(StageData definition, SaveData save) => definition != null // 실제 등록한 스테이지인지 확인
-            && (save.clearedStageIds?.Contains(definition.Id) == true // 클리어 기록이 있는 스테이지의 반복 도전
+            && (definition.IsPlanetStage || save.clearedStageIds?.Contains(definition.Id) == true // 전체 행성 도전과 캠페인 재도전 허용
                 || definition.ChapterNumber > 0 && definition.ChapterNumber <= Math.Max(1, save.currentChapter)); // 현재 연 챕터의 스테이지 접근
 
         public static bool TryCreate(GameDatabase database, SaveData save, string stageId, out SessionData session, out string feedback) // 확정 편성으로 다음 도전 준비

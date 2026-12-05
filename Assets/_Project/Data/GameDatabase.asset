@@ -11,53 +11,6 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 646bda180a1a41b39219c0a4ae847c1e, type: 3}
   m_Name: GameDatabase
-  audioCues:
-    gemSelect: {fileID: 8300000, guid: 722205dec8ac4e558364fe3c471cf001, type: 3}
-    gemConfirm: {fileID: 8300000, guid: 722205dec8ac4e558364fe3c471cf002, type: 3}
-    attack: {fileID: 8300000, guid: 722205dec8ac4e558364fe3c471cf003, type: 3}
-    hit: {fileID: 8300000, guid: 722205dec8ac4e558364fe3c471cf004, type: 3}
-    skill: {fileID: 8300000, guid: 722205dec8ac4e558364fe3c471cf005, type: 3}
-    fever: {fileID: 8300000, guid: 722205dec8ac4e558364fe3c471cf006, type: 3}
-    ui: {fileID: 8300000, guid: 722205dec8ac4e558364fe3c471cf007, type: 3}
-  uiTexts:
-  - key: OPTIONS_TITLE
-    text: 설정
-  - key: OPTIONS_SOUND
-    text: 사운드
-  - key: OPTIONS_MASTER
-    text: 마스터 볼륨
-  - key: OPTIONS_BGM
-    text: 배경음
-  - key: OPTIONS_SFX
-    text: 효과음
-  - key: OPTIONS_GRAPHICS
-    text: 그래픽
-  - key: OPTIONS_GAMEPLAY
-    text: 게임 플레이·접근성
-  - key: OPTIONS_INPUT
-    text: 조작
-  - key: OPTIONS_LANGUAGE
-    text: 언어 · 한국어
-  - key: OPTIONS_WINDOW
-    text: 창 모드
-  - key: OPTIONS_FULLSCREEN
-    text: 전체 화면
-  - key: OPTIONS_MOTION
-    text: 연출 줄이기
-  - key: OPTIONS_TUTORIAL
-    text: 안내 자동 표시
-  - key: OPTIONS_RIGHT_CLICK
-    text: 우클릭 취소
-  - key: OPTIONS_KEYS
-    text: 드래그로 연결 · Esc로 취소
-  - key: OPTIONS_ON
-    text: 켜짐
-  - key: OPTIONS_OFF
-    text: 꺼짐
-  - key: OPTIONS_CLOSE
-    text: 닫기
-  - key: OPTIONS_SAVE_FAILED
-    text: 설정을 저장하지 못했습니다. 다시 시도하세요.
   m_EditorClassIdentifier: 
   puzzleConfig: {fileID: 11400000, guid: 181020c00d67fc247afe338b9b648f5b, type: 2}
   gems:
@@ -124,6 +77,15 @@ MonoBehaviour:
   - {fileID: 11400000, guid: d33a9fc6007641280005000005000003, type: 2}
   - {fileID: 11400000, guid: d33a9fc6007641280005000005000004, type: 2}
   - {fileID: 11400000, guid: d33a9fc6007641280005000005000005, type: 2}
+  planets:
+  - {fileID: 11400000, guid: 3fa7832cfb6fce44ebb3b45d9fc23637, type: 2}
+  - {fileID: 11400000, guid: cc479e984ca861848898da56d425c126, type: 2}
+  - {fileID: 11400000, guid: 86f7b0bd8cf1bb541b14ed97415dc36e, type: 2}
+  - {fileID: 11400000, guid: 0becfe9ffb58b8b4db260c6869afb9ec, type: 2}
+  - {fileID: 11400000, guid: 59cfc2240aed67349a19e40d1a983280, type: 2}
+  - {fileID: 11400000, guid: ed83c9e35b5ff5d4ea1b0ae0617fa14e, type: 2}
+  - {fileID: 11400000, guid: d6cfe6ff688dcb44e9530436c816ee59, type: 2}
+  - {fileID: 11400000, guid: ad76172739d4aa14481b14f89ec2ac53, type: 2}
   rewards:
   - {fileID: 11400000, guid: 4bb8aa1f55b898524bef2225f5263917, type: 2}
   - {fileID: 11400000, guid: ddb6eec8314525ca1165c67b6b129e29, type: 2}
@@ -141,3 +103,51 @@ MonoBehaviour:
   - {fileID: 11400000, guid: d33a9fc6007641280003000004000002, type: 2}
   - {fileID: 11400000, guid: d33a9fc6007641280003000005000001, type: 2}
   - {fileID: 11400000, guid: d33a9fc6007641280003000005000002, type: 2}
+  audioCues:
+    gemSelect: {fileID: 8300000, guid: 722205dec8ac4e558364fe3c471cf001, type: 3}
+    gemConfirm: {fileID: 8300000, guid: 722205dec8ac4e558364fe3c471cf002, type: 3}
+    attack: {fileID: 8300000, guid: 722205dec8ac4e558364fe3c471cf003, type: 3}
+    hit: {fileID: 8300000, guid: 722205dec8ac4e558364fe3c471cf004, type: 3}
+    skill: {fileID: 8300000, guid: 722205dec8ac4e558364fe3c471cf005, type: 3}
+    fever: {fileID: 8300000, guid: 722205dec8ac4e558364fe3c471cf006, type: 3}
+    ui: {fileID: 8300000, guid: 722205dec8ac4e558364fe3c471cf007, type: 3}
+  uiTexts:
+  - key: OPTIONS_TITLE
+    text: "\uC124\uC815"
+  - key: OPTIONS_SOUND
+    text: "\uC0AC\uC6B4\uB4DC"
+  - key: OPTIONS_MASTER
+    text: "\uB9C8\uC2A4\uD130 \uBCFC\uB968"
+  - key: OPTIONS_BGM
+    text: "\uBC30\uACBD\uC74C"
+  - key: OPTIONS_SFX
+    text: "\uD6A8\uACFC\uC74C"
+  - key: OPTIONS_GRAPHICS
+    text: "\uADF8\uB798\uD53D"
+  - key: OPTIONS_GAMEPLAY
+    text: "\uAC8C\uC784 \uD50C\uB808\uC774\xB7\uC811\uADFC\uC131"
+  - key: OPTIONS_INPUT
+    text: "\uC870\uC791"
+  - key: OPTIONS_LANGUAGE
+    text: "\uC5B8\uC5B4 \xB7 \uD55C\uAD6D\uC5B4"
+  - key: OPTIONS_WINDOW
+    text: "\uCC3D \uBAA8\uB4DC"
+  - key: OPTIONS_FULLSCREEN
+    text: "\uC804\uCCB4 \uD654\uBA74"
+  - key: OPTIONS_MOTION
+    text: "\uC5F0\uCD9C \uC904\uC774\uAE30"
+  - key: OPTIONS_TUTORIAL
+    text: "\uC548\uB0B4 \uC790\uB3D9 \uD45C\uC2DC"
+  - key: OPTIONS_RIGHT_CLICK
+    text: "\uC6B0\uD074\uB9AD \uCDE8\uC18C"
+  - key: OPTIONS_KEYS
+    text: "\uB4DC\uB798\uADF8\uB85C \uC5F0\uACB0 \xB7 Esc\uB85C \uCDE8\uC18C"
+  - key: OPTIONS_ON
+    text: "\uCF1C\uC9D0"
+  - key: OPTIONS_OFF
+    text: "\uAEBC\uC9D0"
+  - key: OPTIONS_CLOSE
+    text: "\uB2EB\uAE30"
+  - key: OPTIONS_SAVE_FAILED
+    text: "\uC124\uC815\uC744 \uC800\uC7A5\uD558\uC9C0 \uBABB\uD588\uC2B5\uB2C8\uB2E4.
+      \uB2E4\uC2DC \uC2DC\uB3C4\uD558\uC138\uC694."

@@ -1,0 +1,29 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 481201be4c5f4ffaa97af1b6bd2bfd0a, type: 3}
+  m_Name: PLANET_DUNE
+  m_EditorClassIdentifier: ProjectP.Runtime::ProjectP.Data.PlanetData
+  planetId: PLANET_DUNE
+  displayName: "\uBAA8\uB798\uC758 \uD589\uC131"
+  theme: "\uBAA8\uB798 \uC5B8\uB355\uACFC \uC0AC\uB9C9 \uB3C4\uC2DC"
+  portrait: {fileID: 21300000, guid: 2fe4c3846bf45216a53b906ff50e6654, type: 3}
+  stages:
+  - {fileID: 11400000, guid: cf9980c5c3f127244873cb9288809c4d, type: 2}
+  - {fileID: 11400000, guid: a8aebd4c0fdb344469eb465b8196a289, type: 2}
+  - {fileID: 11400000, guid: 5e72d941094e43148a24e7e76985d426, type: 2}
+  - {fileID: 11400000, guid: d9deb4321bbb1de4093dc22156bf027a, type: 2}
+  - {fileID: 11400000, guid: ba790759b445eab4fb918739ffbb4904, type: 2}
+  - {fileID: 11400000, guid: e5d1b532da29db14eaef97248ca68820, type: 2}
+  - {fileID: 11400000, guid: 70d9d922a0fa2fb479d93179ac7364a8, type: 2}
+  - {fileID: 11400000, guid: 61a12f261892d694a8f02ed23ebf50bb, type: 2}
+  - {fileID: 11400000, guid: 8124abf1d827f804e8ee175adf176886, type: 2}
+  - {fileID: 11400000, guid: 7855edc6e3b41cd4c81b8c024c29856b, type: 2}

@@ -1,4 +1,3 @@
-using System; // 현재 챕터 표시의 하한
 using System.Linq; // 보유 캐릭터와 스테이지 진행 수 집계
 using ProjectP.Core; // 전역 진행 데이터와 정식 씬 이동
 using ProjectP.Data; // 편성 슬롯과 저장 데이터
@@ -31,12 +30,15 @@ namespace ProjectP.MainHub // 메인 허브 화면 영역
         [SerializeField] private Button[] navigation; // 각 패널의 메뉴 버튼
         [SerializeField] private Button resume; // 홈에서 이전 도전을 이어하는 버튼
         [SerializeField] private Button selectStage; // 홈에서 정식 선택 패널로 이동
-        [SerializeField] private TMP_Text chapter; // 진행 중인 챕터
-        [SerializeField] private TMP_Text stageProgress; // 등록한 스테이지와 클리어 수
+        [SerializeField] private Button changeFormation; // 홈의 현재 파티에서 편성 화면으로 이동
+        [SerializeField] private TMP_Text planetProgress; // 행성별 도전의 전체 클리어 수
         [SerializeField] private TMP_Text rosterProgress; // 현재 보유 캐릭터와 전체 등록 수
-        [SerializeField] private TMP_Text growthCurrency; // 공용 영구 성장 재화
         [SerializeField] private TMP_Text growthOverview; // 성장 패널의 실제 보유 재화
         [SerializeField] private TMP_Text prototypeParty; // 다음 도전에 적용할 확정 편성
+        [SerializeField] private TMP_Text suspendedInfo; // 이어서 도전할 스테이지와 방 표시
+        [SerializeField] private Image suspendedArtwork; // 중단한 스테이지의 전투 배경
+        [SerializeField] private Image[] partyPortraits; // 메인과 패시브 세 자리의 초상화
+        [SerializeField] private TMP_Text[] partyLabels; // 실제 파티 캐릭터의 역할과 레벨
         [SerializeField] private StageSelectPanel stageSelection; // 정식 선택 화면과 프로토타입 바로 가기
 
         private void Start() // 허브의 실제 플레이 시작 조작 연결
@@ -45,6 +47,7 @@ namespace ProjectP.MainHub // 메인 허브 화면 영역
             returnTitle.onClick.AddListener(() => GameServices.Scenes.Load(SceneNames.Title)); // 공통 SceneFlow로 타이틀 이동
             settingsButton.onClick.AddListener(settings.Open); // 공통 볼륨 설정 열기
             selectStage.onClick.AddListener(() => ShowPanel(MainHubPanel.Stages)); // 홈의 스테이지 선택 진입
+            if (changeFormation != null) changeFormation.onClick.AddListener(() => ShowPanel(MainHubPanel.Formation)); // 현재 파티의 편성 변경 버튼 연결
             resume.onClick.AddListener(Resume); // 중단한 실제 스테이지 상태를 이어받기
             for (var i = 0; i < navigation.Length; i++) // 화면마다 지정한 메뉴 버튼 연결
             { // 허브 메뉴 입력 연결 시작
@@ -69,16 +72,57 @@ namespace ProjectP.MainHub // 메인 허브 화면 영역
         { // 프로필과 진행 안내 시작
             var save = GameServices.Save.Data; // 진행도와 성장 재화의 실제 저장 데이터
             var database = GameServices.Data.Database; // 등록된 캐릭터와 스테이지 확인
-            var cleared = database.Stages.Count(stage => stage != null && save.clearedStageIds?.Contains(stage.Id) == true); // 등록된 스테이지 중 완료 수
             var owned = database.Characters.Count(character => character != null && save.unlockedCharacterIds?.Contains(character.Id) == true); // 현재 보유 캐릭터 수
-            chapter.text = $"챕터 {Math.Max(1, save.currentChapter)}"; // 초기 챕터의 화면 표기
-            stageProgress.text = $"스테이지 클리어 {cleared} / {database.Stages.Count}"; // 실제 진행도 요약
             rosterProgress.text = $"보유 캐릭터 {owned} / {database.Characters.Count}"; // 플레이어 보유 목록 요약
-            growthCurrency.text = $"GrowthCurrency {save.permanentCurrency}"; // 공용 영구 재화 잔액
-            growthOverview.text = growthCurrency.text; // 성장 화면에 같은 현재 잔액 표시
-            prototypeParty.text = string.Join(" · ", PartyFormation.ReadSavedChoices(save)); // 확정 편성 또는 초기 대표 파티
-            resume.interactable = CanResume(save); // 이어갈 유효한 스테이지가 있을 때만 버튼 활성
+            growthOverview.text = $"성장 재화 {save.permanentCurrency}"; // 성장 화면에서 확인하는 현재 잔액
+            var savedParty = PartyFormation.ReadSavedChoices(save); // 확정 편성 또는 초기 대표 파티
+            if (prototypeParty != null) prototypeParty.text = string.Join(" · ", savedParty); // 기존 씬의 텍스트형 편성 표시
+            if (planetProgress != null) // 홈에서 행성 진행 집계 자료 표시
+            { // 행성 클리어 집계 시작
+                var stages = database.Planets.Where(planet => planet != null).SelectMany(planet => planet.Stages); // 등록된 행성의 전체 스테이지
+                planetProgress.text = $"행성 스테이지 클리어 {stages.Count(stage => save.clearedStageIds?.Contains(stage.Id) == true)} / {stages.Count()}"; // 저장된 행성 도전 완료 수
+            } // 행성 클리어 집계 끝
+            RefreshHomeParty(database, save, savedParty); // 홈의 현재 파티 카드에 실제 초상화와 레벨 반영
+            RefreshSuspendedRun(database, save); // 홈의 이어하기와 중단된 도전 표시
         } // 프로필과 진행 안내 끝
+
+        private void RefreshHomeParty(GameDatabase database, SaveData save, string[] savedParty) // 현재 파티 네 자리의 표시 갱신
+        { // 파티 카드 표시 시작
+            if (partyPortraits == null || partyLabels == null) return; // 초상 카드가 없는 이전 씬 지원
+            for (var index = 0; index < partyPortraits.Length; index++) // 기존 편성의 메인과 패시브 순서 유지
+            { // 현재 편성 카드 표시 시작
+                var character = database.GetCharacter(savedParty[index]); // 저장한 슬롯의 캐릭터 원본
+                var role = index == 0 ? "메인" : $"패시브 {index}"; // 슬롯의 실제 전투 역할
+                var progress = CharacterProfileService.FindProgress(save, character?.Id); // 저장된 영구 캐릭터 성장
+                var owned = CharacterProfileService.IsOwned(save, character); // 보유 여부가 유효한 캐릭터 표시
+                var portrait = owned ? character.Portrait ?? database.GetGem(PartyGem(character.Archetype))?.Icon : null; // 초상화나 해당 역할의 유형 그림
+                StageSelectPanel.SetArtwork(partyPortraits[index], portrait); // 현재 편성의 시각 표시
+                var name = owned ? database.GetUiText(character.NameTextKey) : string.Empty; // 번역이 등록된 실제 이름 확인
+                var displayName = owned && name != character.NameTextKey && !string.IsNullOrWhiteSpace(name) ? $"{name}\n" : string.Empty; // 미등록 번역 키의 화면 노출 방지
+                partyLabels[index].text = owned ? $"{role}\n{displayName}Lv. {progress?.level ?? 1}" : $"{role}\n미편성"; // 역할과 읽을 수 있는 이름 및 현재 레벨
+            } // 현재 편성 카드 표시 끝
+        } // 파티 카드 표시 끝
+
+        private static GemType PartyGem(CharacterArchetype type) => type switch // 초상화가 없는 경우의 캐릭터 유형 기호
+        { // 유형별 기호 선택 시작
+            CharacterArchetype.Physical => GemType.Physical, // 물리형 공격 보석
+            CharacterArchetype.Magic => GemType.Magic, // 마법형 공격 보석
+            CharacterArchetype.Survival => GemType.Heal, // 생존형 회복 보석
+            _ => GemType.Balance // 보드 조작형 균형 보석
+        }; // 유형별 기호 선택 끝
+
+        private void RefreshSuspendedRun(GameDatabase database, SaveData save) // 홈의 중단된 도전과 이어하기 갱신
+        { // 중단된 도전 표시 시작
+            var canResume = CanResume(save); // 실제로 이어갈 유효한 스테이지 확인
+            resume.interactable = canResume; // 이어갈 유효한 스테이지가 있을 때만 버튼 활성
+            if (suspendedInfo == null) return; // 도전 미리보기가 없는 이전 씬 지원
+            var session = canResume ? save.suspendedSession : null; // 유효한 중단 세션만 미리보기
+            var stage = database.GetStage(session?.stageId); // 캠페인과 행성에서 중단한 동일한 스테이지 조회
+            StageSelectPanel.SetArtwork(suspendedArtwork, stage?.BattleBackground); // 현재 도전의 실제 배경 미리보기
+            var planet = stage?.IsPlanetStage == true ? database.Planets.FirstOrDefault(item => item?.Id == stage.PlanetId) : null; // 저장한 행성 도전의 지역 이름
+            var prefix = planet == null ? string.Empty : $"{planet.DisplayName} · "; // 행성 스테이지 번호의 위치 문구
+            suspendedInfo.text = stage == null ? "중단된 도전 없음" : $"{prefix}{StageSelectPanel.StageName(stage)}\n방 {session.currentRoomIndex + 1} / {session.map?.rooms?.Count ?? 0}"; // 기존 세션의 위치와 전체 방 수
+        } // 중단된 도전 표시 끝
 
         private static bool CanResume(SaveData save) // 저장 데이터로 이어하기 버튼 상태 결정
         { // 이어하기 세션 확인 시작

@@ -1,0 +1,29 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 481201be4c5f4ffaa97af1b6bd2bfd0a, type: 3}
+  m_Name: PLANET_TIDE
+  m_EditorClassIdentifier: ProjectP.Runtime::ProjectP.Data.PlanetData
+  planetId: PLANET_TIDE
+  displayName: "\uC870\uC218\uC758 \uD589\uC131"
+  theme: "\uD574\uC548\uACFC \uBB3C\uC5D0 \uC7A0\uAE34 \uC720\uC801"
+  portrait: {fileID: 21300000, guid: 74f4b585ccc71c3fd4b395998b563a29, type: 3}
+  stages:
+  - {fileID: 11400000, guid: 0b303492350a35147be73cf7d73a7b05, type: 2}
+  - {fileID: 11400000, guid: d916e26ee5983254bb5e1574823baf2d, type: 2}
+  - {fileID: 11400000, guid: ad816b016aa390841a167d60b2a5af72, type: 2}
+  - {fileID: 11400000, guid: 24b1c7b95582a45459d140010b4fc8cc, type: 2}
+  - {fileID: 11400000, guid: 581b2aa4bbf020c47a8cd3981b276ca3, type: 2}
+  - {fileID: 11400000, guid: a9b65cd5ee0091d4bb5ed4bb02117f32, type: 2}
+  - {fileID: 11400000, guid: 305ccd5e28f058543ac900eb32e8f071, type: 2}
+  - {fileID: 11400000, guid: a37b7d9f50dd0d74ba56ef21ffa73249, type: 2}
+  - {fileID: 11400000, guid: 6b5d4adf857a0bf42aedb7c8f80fa9d1, type: 2}
+  - {fileID: 11400000, guid: 8be4f59257e314b45927b7c0f480571e, type: 2}

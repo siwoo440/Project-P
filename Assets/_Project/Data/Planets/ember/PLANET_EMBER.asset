@@ -1,0 +1,29 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 481201be4c5f4ffaa97af1b6bd2bfd0a, type: 3}
+  m_Name: PLANET_EMBER
+  m_EditorClassIdentifier: ProjectP.Runtime::ProjectP.Data.PlanetData
+  planetId: PLANET_EMBER
+  displayName: "\uC7BF\uBD88\uC758 \uD589\uC131"
+  theme: "\uD654\uC0B0 \uC9C0\uB300\uC640 \uC2DD\uC5B4 \uAC00\uB294 \uC6A9\uC554"
+  portrait: {fileID: 21300000, guid: 77db4a3a2a508d8521373d7381b5f2b7, type: 3}
+  stages:
+  - {fileID: 11400000, guid: 94bb611d51b07b840ab762b38429fdc1, type: 2}
+  - {fileID: 11400000, guid: 29f6fc67ca6f58a48809a7d1c823c902, type: 2}
+  - {fileID: 11400000, guid: b8a428aacd78c994a99c1af263115988, type: 2}
+  - {fileID: 11400000, guid: 86430c9898a0a114c8c0596e83f98b6a, type: 2}
+  - {fileID: 11400000, guid: 48d9257826411784b94f44ae1af6af25, type: 2}
+  - {fileID: 11400000, guid: e92e2576f32927441beea73208a8e1db, type: 2}
+  - {fileID: 11400000, guid: 31da4920f0245c246b79a1f81f5ac37a, type: 2}
+  - {fileID: 11400000, guid: 7125aba7d17b0a547bbd27ae95534ce2, type: 2}
+  - {fileID: 11400000, guid: 17e319b55a3947840b04784782f31403, type: 2}
+  - {fileID: 11400000, guid: 2662ddf723142c74199183c77f707857, type: 2}

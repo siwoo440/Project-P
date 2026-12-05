@@ -12,6 +12,8 @@ namespace ProjectP.Data // 스테이지 원본 데이터 영역
         [SerializeField] private string stageId; // 스테이지 식별자
         [SerializeField] private string chapterId; // 소속 챕터 식별자
         [SerializeField, Min(1)] private int stageIndexInChapter = 1; // 챕터 안의 스테이지 순번
+        [SerializeField] private string planetId; // 별도 행성에 소속된 경우의 식별자
+        [SerializeField, Min(0)] private int stageIndexInPlanet; // 행성 안의 스테이지 순번
         [SerializeField] private Sprite battleBackground; // 이 스테이지의 전투 배경 그림
         [SerializeField, Min(2)] private int minRoomCount = 6; // 입구를 포함한 전체 방의 최소 수
         [SerializeField, Min(2)] private int maxRoomCount = 8; // 미선택 방을 포함한 전체 방의 최대 수
@@ -28,9 +30,12 @@ namespace ProjectP.Data // 스테이지 원본 데이터 영역
 
         public string Id => stageId; // 스테이지 식별자
         public string ChapterId => chapterId; // 챕터 식별자
-        public int ChapterNumber => chapterId != null && chapterId.StartsWith("CHAPTER_", StringComparison.Ordinal) // 표준 챕터 식별자 확인
+        public int ChapterNumber => !IsPlanetStage && chapterId != null && chapterId.StartsWith("CHAPTER_", StringComparison.Ordinal) // 캠페인의 표준 챕터 식별자 확인
             && int.TryParse(chapterId.AsSpan("CHAPTER_".Length), out var number) && number > 0 ? number : 0; // 유효한 챕터 진행 번호
-        public int StageIndexInChapter => stageIndexInChapter; // 챕터 안의 진행 순번
+        public int StageIndexInChapter => IsPlanetStage ? 0 : stageIndexInChapter; // 캠페인 챕터 안의 진행 순번
+        public string PlanetId => planetId; // 소속 행성 식별자
+        public int StageIndexInPlanet => stageIndexInPlanet; // 행성 안의 표시 순번
+        public bool IsPlanetStage => !string.IsNullOrWhiteSpace(planetId); // 독립 행성 스테이지 여부
         public Sprite BattleBackground => battleBackground; // 일반 전투와 보스가 공유하는 배경 그림
         public int MinRoomCount => minRoomCount; // 생성할 전체 방 수의 하한
         public int MaxRoomCount => maxRoomCount; // 생성할 전체 방 수의 상한
@@ -50,7 +55,7 @@ namespace ProjectP.Data // 스테이지 원본 데이터 영역
         { // 지정 보스 방 조회 시작
             get // 생성기가 사용할 보스 룸 데이터
             { // 보스 방 후보 결정 시작
-                if (stageIndexInChapter != StagesPerChapter) return null; // 일반 스테이지는 보스 방 배치 제외
+                if (IsPlanetStage || stageIndexInChapter != StagesPerChapter) return null; // 캠페인 마지막 스테이지의 보스 방만 배치
                 return roomPool.Find(room => room != null && room.Type == RoomType.Boss && room.Id == bossRoomId) // 등록된 보스 후보를 식별자로 조회
                     ?? throw new InvalidOperationException($"보스 방 정의가 없습니다. {stageId}"); // 보스 스테이지의 필수 데이터 검증
             } // 보스 방 후보 결정 끝

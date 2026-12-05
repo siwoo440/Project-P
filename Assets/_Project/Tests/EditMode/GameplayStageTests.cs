@@ -404,6 +404,7 @@ namespace ProjectP.Tests.EditMode // 스테이지 화면 검증 영역
             Assert.IsTrue(GameServices.Scenes.Load(SceneNames.MainHub)); // 정식 허브로 이동
             yield return WaitForScene(SceneNames.MainHub); // 실제 스테이지 목록 준비
             ClickGameplay("HubStageSelect"); // 합법적인 스테이지 선택 진입
+            ClickGameplay("PlanetCampaign"); // 기존 챕터 캠페인의 스테이지 목록 열기
             var buttons = GameObject.Find("StageChoiceList").GetComponentsInChildren<Button>(); // 현재 챕터의 실제 도전 후보
             var bossButton = System.Array.Find(buttons, button => button.GetComponentInChildren<TMP_Text>().text.StartsWith("스테이지 5 ")); // 다섯 번째 스테이지 표시
             Assert.IsNotNull(bossButton); // 보스 스테이지가 정식 선택 화면에 존재
@@ -464,7 +465,11 @@ namespace ProjectP.Tests.EditMode // 스테이지 화면 검증 영역
             Assert.IsFalse(saved.hasSuspendedSession); // 보스 클리어 확정 후 이어하기 기록 정리
             ClickGameplay("GameplayClearedReturn"); // 실제 클리어 화면 버튼으로 허브 복귀
             yield return WaitForScene(SceneNames.MainHub); // 정식 허브 화면의 진행 갱신 대기
-            Assert.That(GameObject.Find("HubStageProgress").GetComponent<TMP_Text>().text, Does.Contain("1 / 25")); // 돌아온 허브에서 실제 클리어 수 표시
+            ClickGameplay("HubStageSelect"); // 허브에서 행성 탐색 열기
+            ClickGameplay("PlanetCampaign"); // 기존 캠페인의 진행 정보 보기
+            ClickGameplay("StagePrevChapter"); // 보스를 처치한 이전 챕터 보기
+            Assert.That(GameObject.Find("StageChoice05").GetComponentInChildren<TMP_Text>().text, Does.Contain("클리어")); // 캠페인 목록에서 보스 스테이지의 완료 상태 확인
+            ClickGameplay("HubNavHome"); // 보유 캐릭터를 표시하는 허브 홈으로 복귀
             Assert.That(GameObject.Find("HubRosterProgress").GetComponent<TMP_Text>().text, Does.Contain("17")); // 첫 해금 후보가 보유 목록에 추가
             yield return new ExitPlayMode(); // 보스 정식 씬 검증 종료
         } // 첫 보스 화면 통합 검사 끝
@@ -649,8 +654,15 @@ namespace ProjectP.Tests.EditMode // 스테이지 화면 검증 영역
             var home = GameObject.Find("HubHomePanel"); // 초기 홈 패널
             Assert.IsNotNull(home, "정식 MainHub 홈 패널"); // 타이틀 진입과 같은 기본 상태
             Assert.IsNull(GameObject.Find("SettingsPanel"), "허브 첫 화면에 설정 창이 열리면 안 됩니다."); // 기본 상태에서 탐색 버튼 입력 차단 방지
-            Assert.That(GameObject.Find("HubGrowthCurrency").GetComponent<TMP_Text>().text, Does.Contain("125")); // 저장된 공용 성장 재화 표시
-            Assert.That(GameObject.Find("HubStageProgress").GetComponent<TMP_Text>().text, Does.Contain($"1 / {GameServices.Data.Database.Stages.Count}")); // 실제 스테이지 완료 수 표시
+            Assert.IsNull(GameObject.Find("HubHeader")); // 허브 상단 정보 바 제거 확인
+            var options = GameObject.Find("HubSettingsButton").GetComponent<RectTransform>(); // 독립 설정 버튼의 실제 화면 범위
+            Assert.AreEqual(options.rect.width, options.rect.height); // 설정 버튼의 정사각형 크기 확인
+            var gear = AssetDatabase.LoadAssetAtPath<Sprite>("Assets/_Project/Art/UI/Generated/hud_gear.png"); // 전투 설정과 함께 사용하는 톱니바퀴 원본
+            Assert.IsNotNull(gear); // 톱니바퀴 원본의 임포트 확인
+            Assert.AreSame(gear, GameObject.Find("HubSettingsGear").GetComponent<Image>().sprite); // 전투 설정과 같은 톱니바퀴 연결
+            ClickGameplay("HubSettingsButton"); // 톱니바퀴 버튼에서 기존 설정 열기
+            Assert.IsNotNull(GameObject.Find("SettingsPanel")); // 볼륨과 옵션의 공통 설정 창 확인
+            ClickGameplay("CloseButton"); // 설정 창을 닫고 허브 조작 복귀
             Assert.That(GameObject.Find("HubRosterProgress").GetComponent<TMP_Text>().text, Does.Contain("16")); // 실제 시작 보유 캐릭터 수 표시
             Assert.IsFalse(GameObject.Find("HubContinue").GetComponent<Button>().interactable); // 중단 세션이 없을 때 이어하기 잠금
             var sceneHandle = SceneManager.GetActiveScene().handle; // 패널 전환 전 허브 씬 인스턴스
@@ -660,6 +672,7 @@ namespace ProjectP.Tests.EditMode // 스테이지 화면 검증 영역
             Assert.IsFalse(home.activeSelf); // 홈 패널과 겹치지 않게 비활성
             GameObject.Find("HubNavGrowth").GetComponent<Button>().onClick.Invoke(); // 성장 메뉴 클릭
             Assert.IsTrue(GameObject.Find("HubGrowthPanel") != null); // 성장 패널 표시
+            Assert.That(GameObject.Find("HubGrowthOverview").GetComponent<TMP_Text>().text, Does.Contain("125")); // 성장 화면에서 확인하는 저장 재화
             Assert.IsNotNull(GameObject.Find("GrowthCharacterRoster"), "성장 패널의 보유 캐릭터 목록"); // 실제 성장 조작의 시작 화면 확인
             VerifyGrowth(); // 대표 스킬 강화와 공용 재화 저장 확인
             GameObject.Find("HubNavFormation").GetComponent<Button>().onClick.Invoke(); // 편성 메뉴 클릭
@@ -700,7 +713,7 @@ namespace ProjectP.Tests.EditMode // 스테이지 화면 검증 영역
             var saved = ReadTestSave(); // 디스크에서 읽은 강화 후 저장
             Assert.AreEqual(25, saved.permanentCurrency); // 공용 성장 재화에서 100 차감
             Assert.AreEqual(2, CharacterProfileService.SkillLevel(CharacterProfileService.FindProgress(saved, "CH005"), "SKILL_CH005_01")); // 실제 대표 스킬 강화 레벨
-            Assert.That(GameObject.Find("HubGrowthCurrency").GetComponent<TMP_Text>().text, Does.Contain("25")); // 허브 헤더의 새 공용 잔액 표시
+            Assert.That(GameObject.Find("HubGrowthOverview").GetComponent<TMP_Text>().text, Does.Contain("25")); // 성장 화면의 공용 잔액 갱신
             Assert.IsFalse(enhance.interactable); // 다음 강화 비용에 못 미치는 잔액 거부
         } // 성장 버튼 확인 끝
 
@@ -1198,6 +1211,66 @@ namespace ProjectP.Tests.EditMode // 스테이지 화면 검증 영역
             Assert.That(description.textInfo.lineCount, Is.InRange(1, 2), name); // 설명은 최대 두 줄까지 표시
         } // 카드 콘텐츠 검사 끝
 
+        [UnityTest] // 행성 선택부터 실제 Gameplay 배경 표시까지 검증
+        public IEnumerator MainHub_SelectsEightPlanetsAndEntersTheirStages() // 여덟 행성의 스테이지 목록 및 실제 도전
+        { // 행성 선택 검증 시작
+            EditorSceneManager.OpenScene("Assets/_Project/Scenes/00_Boot.unity"); // 실제 데이터 초기화 시작
+            yield return new EnterPlayMode(); // 정식 씬 실행
+            yield return WaitForScene(SceneNames.Title); // 저장과 게임 데이터 준비
+            InitializeIsolatedProfile(); // 사용자 저장과 분리한 새 프로필
+            Assert.IsTrue(GameServices.Scenes.Load(SceneNames.MainHub)); // 정식 허브 진입
+            yield return WaitForScene(SceneNames.MainHub); // 실제 홈 화면 준비
+            Assert.That(GameObject.Find("HubPartyLabel1").GetComponent<TMP_Text>().text, Does.Not.Contain("CHAR_CH")); // 번역 없는 이름 키의 화면 노출 방지
+            Assert.IsNotNull(GameObject.Find("HubPartyPortrait1").GetComponent<Image>().sprite); // 홈의 현재 메인 초상화 연결 검증
+            var database = GameServices.Data.Database; // 시작한 프로젝트의 실제 카탈로그
+            Assert.AreEqual(8, database.Planets.Count); // 선택할 서로 다른 행성 개수
+            Assert.AreEqual(25, database.Stages.Count); // 기존 챕터의 실제 목록 보존
+            var maps = new HashSet<Sprite>(); // 전체 카탈로그의 전용 스테이지 배경 검증
+            ClickGameplay("HubStageSelect"); // 홈에서 행성 선택 화면 열기
+            Assert.IsNotNull(GameObject.Find("PlanetGateway")); // 스테이지 이전의 실제 행성 화면
+            var backdrop = GameObject.Find("HubPlanetMapBackground"); // 행성 선택에만 보이는 우주 배경
+            Assert.IsNotNull(backdrop.GetComponent<Image>().sprite); // 실제 우주 이미지 임포트와 표시 확인
+            var route = GameObject.Find("PlanetRoute").GetComponent<RectTransform>(); // 위아래 높이의 기준 항로
+            var heights = new HashSet<float>(); // 행성마다 다른 높이인지 확인할 위치 집합
+            var previousX = float.NegativeInfinity; // 중앙 항로에서 왼쪽부터 이어지는 가로 위치
+            for (var index = 0; index < database.Planets.Count; index++) // 실제 여덟 행성 버튼 배치 확인
+            { // 개별 행성 위치 검증 시작
+                var position = GameObject.Find($"PlanetChoice{index + 1:00}").GetComponent<RectTransform>().anchoredPosition; // 실제 선택 지점 위치
+                Assert.That(position.x, Is.GreaterThan(previousX)); // 항로 왼쪽에서 오른쪽으로 이어지는 행성 순서
+                Assert.AreEqual(index % 2 == 0, position.y > route.anchoredPosition.y); // 항로 위아래의 교차 위치
+                Assert.IsTrue(heights.Add(position.y)); // 모든 행성의 고유 높이
+                previousX = position.x; // 다음 행성과 비교할 가로 위치
+            } // 개별 행성 위치 검증 끝
+            for (var index = 0; index < database.Planets.Count; index++) // 모든 행성의 선택 동선과 데이터 확인
+            { // 개별 행성 검증 시작
+                var planet = database.Planets[index]; // 선택한 행성의 UI 순서와 등록값
+                Assert.IsNotNull(planet.Portrait); // 개별 행성 이미지 연결 확인
+                Assert.AreEqual(10, planet.Stages.Count); // 각 행성에 연결된 플레이 개수
+                foreach (var stage in planet.Stages) // 행성의 실제 맵을 만들 수 있는지 확인
+                { // 개별 스테이지 진입 가능 검증 시작
+                    Assert.IsNotNull(stage.BattleBackground); // 전투 화면에 할당할 배경 스프라이트 확인
+                    Assert.IsTrue(maps.Add(stage.BattleBackground)); // 서로 다른 전투 배경 80장의 연결
+                    Assert.IsTrue(StageEntry.TryCreate(database, GameServices.Save.Data, stage.Id, out _, out var feedback), feedback); // 새 저장에서도 실제 맵 생성 가능
+                } // 개별 스테이지 진입 가능 검증 끝
+                ClickGameplay($"PlanetChoice{index + 1:00}"); // 해당 행성 클릭으로 스테이지 목록 이동
+                Assert.IsFalse(backdrop.activeSelf); // 스테이지 목록에서 우주선 내부 배경 복원
+                Assert.AreEqual(10, GameObject.Find("StageChoiceList").GetComponentsInChildren<Button>().Length); // 행성 선택 후 보이는 실제 스테이지 버튼
+                if (index + 1 < database.Planets.Count) ClickGameplay("PlanetBack"); // 다른 행성을 확인할 수 있는 복귀
+            } // 개별 행성 검증 끝
+
+            var expected = database.Planets[7].Stages[9]; // 마지막 행성의 마지막 스테이지 원본
+            GameObject.Find("StageListViewport").GetComponent<ScrollRect>().verticalNormalizedPosition = 0f; // 화면에서 열 번째 스테이지까지 스크롤
+            Canvas.ForceUpdateCanvases(); // 바뀐 스크롤 영역을 실제 화면과 동기화
+            ClickGameplay("StageChoice10"); // 실제 열 번째 스테이지 선택
+            ClickGameplay("StageReview"); // 확정 편성과 선택한 행성 확인
+            ClickGameplay("StageEnter"); // 저장을 거쳐 실제 플레이 시작
+            yield return WaitForScene(SceneNames.Gameplay); // 전투와 탐험을 사용하는 실제 씬 준비
+            var gameplay = Object.FindFirstObjectByType<GameplayUIController>(); // 스테이지 세션 수신 확인
+            Assert.AreEqual(expected.Id, gameplay.Stage.Session.stageId); // 선택한 행성과 스테이지의 실제 입장
+            Assert.AreSame(expected.BattleBackground, GameObject.Find("BattleBackground").GetComponent<Image>().sprite); // 행성 테마의 실제 화면 표시
+            yield return new ExitPlayMode(); // 테스트 프로필과 씬 종료
+        } // 행성 선택 검증 끝
+
         private static int MapVertexCount(GameplayMinimapView minimap) // 실제 방문 지도에 그려지는 도형 검증
         { // 미니맵 정점 검사 시작
             using var mesh = new VertexHelper(); // 배치 모드에서도 캔버스 입력을 읽을 렌더링 버퍼
@@ -1242,6 +1315,7 @@ namespace ProjectP.Tests.EditMode // 스테이지 화면 검증 영역
         private static void EnterStageFromCatalog() // 허브의 정식 접근 경로에서 재도전 검증
         { // 정식 스테이지 입장 검사 시작
             GameObject.Find("HubStageSelect").GetComponent<Button>().onClick.Invoke(); // 홈의 정식 스테이지 선택 버튼
+            ClickGameplay("PlanetCampaign"); // 이전 챕터 스테이지를 재현하는 기존 캠페인 선택
             var stage = GameObject.Find("StageChoice01"); // 현재 챕터의 등록된 스테이지 선택지
             Assert.IsNotNull(stage, "정식 스테이지 선택 목록"); // 허브에 실제 카탈로그 표시
             stage.GetComponent<Button>().onClick.Invoke(); // 이미 클리어한 스테이지 선택

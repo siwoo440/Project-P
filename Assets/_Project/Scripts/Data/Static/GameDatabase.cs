@@ -20,6 +20,7 @@ namespace ProjectP.Data
         [SerializeField] private List<CharacterData> characters = new List<CharacterData>(); // 전체 캐릭터 목록
         [SerializeField] private List<EnemyData> enemies = new List<EnemyData>(); // 적 정의와 행동 패턴 목록
         [SerializeField] private List<StageData> stages = new List<StageData>(); // 챕터별 스테이지 정의 목록
+        [SerializeField] private List<PlanetData> planets = new List<PlanetData>(); // 선택 순서로 등록한 독립 행성 목록
         [SerializeField] private List<RewardData> rewards = new List<RewardData>(); // 방과 스테이지에서 참조할 보상표
         [SerializeField] private List<EventData> events = new List<EventData>(); // 사건 방에서 사용할 선택지 원본
         [SerializeField] private List<StoryData> stories = new List<StoryData>(); // 스토리 방의 장면 원본
@@ -30,7 +31,8 @@ namespace ProjectP.Data
         public IReadOnlyList<GemData> Gems => gems;
         public IReadOnlyList<CharacterData> Characters => characters; // 캐릭터 정의 읽기 전용 목록
         public IReadOnlyList<EnemyData> Enemies => enemies; // 적 정의 읽기 전용 목록
-        public IReadOnlyList<StageData> Stages => stages; // 스테이지 선택과 시드 생성용 정의 목록
+        public IReadOnlyList<StageData> Stages => stages; // 기존 캠페인의 스테이지 정의 목록
+        public IReadOnlyList<PlanetData> Planets => planets; // 행성 선택과 스테이지 탐색용 카탈로그
         public GameAudioCues AudioCues => audioCues; // Boot에서 연결할 효과음 에셋들
         public string GetUiText(string key) => uiTexts.Find(item => item != null && item.key == key)?.text ?? key; // 문구 작성 전에 키로 누락 위치 확인
 
@@ -44,6 +46,14 @@ namespace ProjectP.Data
             { // 스테이지 식별자 비교 시작
                 if (stage != null && stage.Id == id) return stage; // 같은 스테이지 정의 반환
             } // 스테이지 식별자 비교 끝
+            foreach (var planet in planets) // 등록된 각 행성의 스테이지 검색
+            { // 행성 스테이지 검색 시작
+                if (planet == null) continue; // 비어 있는 행성 슬롯 제외
+                foreach (var stage in planet.Stages) // 이 행성의 정식 스테이지 순회
+                { // 행성 스테이지 식별자 비교 시작
+                    if (stage != null && stage.Id == id) return stage; // 일치하는 행성 스테이지 반환
+                } // 행성 스테이지 식별자 비교 끝
+            } // 행성 스테이지 검색 끝
             return null; // 등록되지 않은 스테이지
         } // 스테이지 정의 검색 끝
 
