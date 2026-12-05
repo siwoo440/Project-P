@@ -17,5 +17,16 @@ namespace ProjectP.Data
         [Range(0, 100)] public int masterVolume = 80;
         [Range(0, 100)] public int bgmVolume = 70;
         [Range(0, 100)] public int sfxVolume = 80;
+        public bool fullScreen = true; // 기존 플레이어 기본값과 같은 전체 화면
+        public bool reduceMotion; // 없어지는 보석과 낙하의 애니메이션 단축
+        public bool autoTutorial = true; // 첫 도전에서 미완료 조작 안내 자동 열기
+        public bool rightClickCancels = true; // Esc와 함께 우클릭으로 경로 취소
+
+        public void ApplyDisplay() // 저장된 표시 모드의 실제 적용
+        { // PC 플레이어의 화면 모드 적용 시작
+#if UNITY_STANDALONE && !UNITY_EDITOR // 에디터와 테스트 창의 크기 변경 방지
+            Screen.fullScreenMode = fullScreen ? FullScreenMode.FullScreenWindow : FullScreenMode.Windowed; // 전체 화면과 창 모드 선택
+#endif // PC 플레이어 화면 변경 끝
+        } // PC 플레이어의 화면 모드 적용 끝
     }
 }

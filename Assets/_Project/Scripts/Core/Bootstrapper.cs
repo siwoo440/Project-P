@@ -49,7 +49,8 @@ namespace ProjectP.Core
 
                 Report(0.6f, "사운드 준비"); // 설정의 볼륨을 쓰므로 SaveManager 다음이다.
                 var audio = servicesRoot.AddComponent<AudioManager>();
-                audio.Initialize(save.Settings);
+                audio.Initialize(save.Settings, database.AudioCues); // 기존 볼륨과 실제 효과음 목록 연결
+                save.Settings.ApplyDisplay(); // 이전에 선택한 창 모드로 시작
 
                 Report(0.85f, "서비스 등록");
                 var game = servicesRoot.AddComponent<GameManager>();

@@ -495,6 +495,42 @@ namespace ProjectP.Tests.EditMode // 스테이지 화면 검증 영역
             yield return new ExitPlayMode(); // 튜토리얼 통합 검증 종료
         } // 실제 조작 안내 검사 끝
 
+        [UnityTest] // 효과음·옵션·정식 Canvas의 Unity 통합 검증
+        public IEnumerator GameOptions_SavesChangesAndKeepsTheCentralCanvas() // 실제 설정 버튼과 에셋 검사
+        { // 정식 옵션 검사 시작
+            var database = AssetDatabase.LoadAssetAtPath<GameDatabase>("Assets/_Project/Data/GameDatabase.asset"); // 전체 효과음과 한국어 텍스트 원본
+            foreach (GameSound cue in System.Enum.GetValues(typeof(GameSound))) // 일곱 효과음의 실제 에셋 확인
+            { // 데이터베이스 참조 검사 시작
+                var clip = database.AudioCues.Get(cue); // 행동과 연결할 오디오
+                Assert.IsNotNull(clip, cue.ToString()); // 배포 가능한 WAV 에셋 연결
+                Assert.That(clip.length, Is.GreaterThan(0.05f)); // 음성이 비어 있지 않은 재생 길이
+            } // 데이터베이스 참조 검사 끝
+            EditorSceneManager.OpenScene("Assets/_Project/Scenes/00_Boot.unity"); // 정식 앱 시작
+            yield return new EnterPlayMode(); // 실제 타이틀 조작 검증
+            yield return WaitForScene(SceneNames.Title); // 설정 조작 준비 대기
+            InitializeIsolatedProfile(); // 플레이어 설정을 변경하지 않는 검증용 경로
+            var canvas = Object.FindFirstObjectByType<CanvasScaler>(); // 타이틀의 실제 해상도 설정
+            Assert.AreEqual(new Vector2(1920f, 1080f), canvas.referenceResolution); // 문서의 기준 화면 크기
+            Assert.AreEqual(CanvasScaler.ScreenMatchMode.Expand, canvas.screenMatchMode); // 화면비 차이의 여백 확장
+            ClickGameplay("SettingsButton"); // 실제 타이틀 설정 창 표시
+            Assert.That(GameObject.Find("SettingsLanguage").GetComponent<TMP_Text>().text, Does.Contain("한국어")); // 한국어 Text Key 적용
+            ClickGameplay("SettingsReduceMotion"); // 보드 연출 단축 선택
+            ClickGameplay("SettingsAutoTutorial"); // 조작 안내 자동 표시 해제
+            ClickGameplay("SettingsRightClick"); // 우클릭 취소 해제
+            ClickGameplay("SettingsDisplayMode"); // 기존 전체 화면에서 창 모드 선택
+            var slider = GameObject.Find("MasterRow").GetComponentInChildren<Slider>(); // 실제 마스터 볼륨 조작
+            slider.value = 31f; // 드래그와 같은 즉시 반영
+            Assert.AreEqual(31, GameServices.Audio.GetVolume(VolumeChannel.Master)); // 적용된 볼륨 확인
+            ClickGameplay("CloseButton"); // 지연된 볼륨까지 옵션 파일 확정
+            var folder = SessionState.GetString(SaveDirectoryKey, ""); // 테스트 전용 저장 폴더
+            var saved = JsonUtility.FromJson<SettingsData>(File.ReadAllText(Path.Combine(folder, "settings.json"))); // 실제 저장된 설정 파일 읽기
+            Assert.AreEqual((false, true, false, false, 31), (saved.fullScreen, saved.reduceMotion, saved.autoTutorial, saved.rightClickCancels, saved.masterVolume)); // 실제 선택을 모두 파일에 반영
+            GameServices.Save.Initialize(GameServices.Data.Database, folder); // 게임을 다시 켠 것과 같은 옵션 재로딩
+            Assert.IsTrue(GameServices.Save.Settings.reduceMotion); // 연출 설정 유지
+            Assert.IsFalse(GameServices.Save.Settings.rightClickCancels); // 마우스 조작 설정 유지
+            yield return new ExitPlayMode(); // 옵션 통합 검증 종료
+        } // 정식 옵션 검사 끝
+
         private static void ChooseEventWithFailedSave() // 실제 도전 상태에서 파일 오류 재현
         { // 저장 오류 시뮬레이션 시작
             var stage = Object.FindFirstObjectByType<GameplayUIController>().Stage; // 씬의 현재 사건

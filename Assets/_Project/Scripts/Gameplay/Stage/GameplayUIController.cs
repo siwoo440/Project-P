@@ -314,7 +314,9 @@ namespace ProjectP.Gameplay.Stage // Gameplay 공통 화면 영역
         private void Move(int slot) // 누른 방향의 유효한 방으로 이동
         { // 이동 버튼 처리 시작
             var rooms = Stage?.Rooms.Connections; // 현재 방에서 갈 수 있는 방 목록
-            if (rooms != null && slot < rooms.Count && Stage.TryMoveTo(rooms[slot])) tutorial.Record(TutorialAction.Move); // 실제 연결을 통과한 뒤 이동 조작 기록
+            if (rooms == null || slot >= rooms.Count || !Stage.TryMoveTo(rooms[slot])) return; // 실제 연결을 통과할 수 있는 방만 이동
+            GameServices.Audio.PlayCue(GameSound.Ui); // 정상 이동의 메뉴 확인음
+            tutorial.Record(TutorialAction.Move); // 실제로 성공한 이동 조작의 튜토리얼 기록
         } // 이동 버튼 처리 끝
 
         private void ChangeShop(int? slot) // 구매 또는 갱신 요청의 저장 처리
@@ -356,7 +358,11 @@ namespace ProjectP.Gameplay.Stage // Gameplay 공통 화면 영역
             if (Stage == null) return; // 활성 도전 없이 누른 요청 제외
             try // 방에서 선택한 행동을 한 번에 저장
             { // 방 결과 저장 시작
-                if (commit()) checkpointFailed = false; // 확정한 방 상호작용의 이전 오류 해제
+                if (commit()) // 정상 저장까지 확인한 상호작용
+                { // 성공한 패널 조작 처리 시작
+                    checkpointFailed = false; // 확정한 방 상호작용의 이전 오류 해제
+                    GameServices.Audio.PlayCue(GameSound.Ui); // 정상 선택의 UI 효과음
+                } // 성공한 패널 조작 처리 끝
             } // 방 결과 저장 끝
             catch (Exception error) when (error is IOException or UnauthorizedAccessException) // 재시도가 가능한 파일 저장 실패
             { // 저장 오류 처리 시작

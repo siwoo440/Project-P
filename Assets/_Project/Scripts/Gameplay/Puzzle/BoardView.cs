@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using ProjectP.Core; // 보드에 즉시 적용할 저장된 연출 옵션
 using ProjectP.Data;
 using UnityEngine;
 using UnityEngine.UI;
@@ -119,6 +120,12 @@ namespace ProjectP.Gameplay.Puzzle
         public void PlayResolve(IReadOnlyList<BoardPosition> removed, IReadOnlyList<GemDrop> drops, Board board,
             Func<GemType, GemData> gemLookup, BoardPosition? createdSpecial, Action onComplete)
         {
+            if (GameServices.Save?.Settings.reduceMotion == true) // 제거 섬광과 낙하 애니메이션을 줄인 상태
+            { // 줄인 연출의 즉시 보드 변경 시작
+                ShowAll(board, gemLookup); // 최종 보드와 새 강화 보석을 즉시 표시
+                onComplete(); // 정상 전투와 같은 보충 완료 알림
+                return; // 움직임을 줄인 옵션에서 애니메이션 생략
+            } // 줄인 연출의 즉시 보드 변경 끝
             StartCoroutine(ResolveRoutine(removed, drops, board, gemLookup, createdSpecial, onComplete));
         }
 

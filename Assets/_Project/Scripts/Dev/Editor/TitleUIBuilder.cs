@@ -1,3 +1,4 @@
+using ProjectP.Data; // 공통 설정 문구의 Text Key 원본
 using ProjectP.Title;
 using ProjectP.UI;
 using TMPro;
@@ -18,6 +19,14 @@ namespace ProjectP.EditorTools
 
         [MenuItem("Project P/Rebuild/Title UI")]
         private static void Menu() => Build(UIFactory.Load());
+
+        public static void RebuildCommonSettings() // 옵션 에셋을 공유하는 세 정식 씬 조립
+        { // 공통 옵션 씬 조립 시작
+            var ui = UIFactory.Load(); // 같은 화면 스타일 원본 사용
+            Build(ui); // 타이틀에서 새 게임 전 설정
+            MainHubUIBuilder.Build(ui); // 도전 입장 전 공통 설정
+            GameplayUIBuilder.Build(ui); // 스테이지 진행 중 공통 설정
+        } // 공통 옵션 씬 조립 끝
 
         public static void Build(UIFactory ui)
         {
@@ -115,33 +124,61 @@ namespace ProjectP.EditorTools
             var dim = ui.Dim("SettingsPanel", parent);
             var panel = dim.gameObject.AddComponent<SettingsPanel>();
 
-            var card = ui.Card("Card", dim.transform, new Vector2(880f, 620f), Vector2.zero);
+            var database = AssetDatabase.LoadAssetAtPath<GameDatabase>("Assets/_Project/Data/GameDatabase.asset"); // 실제 한국어 Text Key 카탈로그
+            var card = ui.Card("Card", dim.transform, new Vector2(1060f, 838f), Vector2.zero); // 사운드와 기타 설정이 들어가는 카드
 
-            var header = ui.Text("Header", card, "설정", 48f, theme.textPrimary, FontStyles.Bold);
-            UIFactory.AnchorTop(header.rectTransform, new Vector2(800f, 60f), 40f);
+            var header = ui.Text("Header", card, database.GetUiText("OPTIONS_TITLE"), 48f, theme.textPrimary, FontStyles.Bold); // 화면 제목의 키 연결
+            UIFactory.AnchorTop(header.rectTransform, new Vector2(920f, 60f), 30f); // 설정 제목 상단 위치
 
-            var section = ui.Text("Section", card, "사운드", 26f, theme.accent, FontStyles.Bold, TextAlignmentOptions.MidlineLeft);
-            UIFactory.AnchorTop(section.rectTransform, new Vector2(760f, 36f), 122f);
-            ui.Divider(card, 760f, 166f);
+            var section = ui.Text("Section", card, database.GetUiText("OPTIONS_SOUND"), 26f, theme.accent, FontStyles.Bold, TextAlignmentOptions.MidlineLeft); // 사운드 설정 제목
+            UIFactory.AnchorTop(section.rectTransform, new Vector2(760f, 36f), 105f); // 볼륨 항목 위 위치
+            ui.Divider(card, 760f, 148f); // 볼륨과 메뉴 이름의 구분선
 
             var rows = UIFactory.Rect("Rows", card);
-            UIFactory.AnchorTop(rows, new Vector2(760f, 64f * 3f + 28f * 2f), 196f);
-            UIFactory.Column(rows, 28f);
+            UIFactory.AnchorTop(rows, new Vector2(760f, 64f * 3f + 10f * 2f), 153f); // 세 볼륨 입력의 높이
+            UIFactory.Column(rows, 10f); // 각 볼륨 조작의 간격
 
-            var (master, masterValue) = VolumeRow(ui, rows, "Master", "마스터 볼륨");
-            var (bgm, bgmValue) = VolumeRow(ui, rows, "Bgm", "배경음");
-            var (sfx, sfxValue) = VolumeRow(ui, rows, "Sfx", "효과음");
+            var (master, masterValue) = VolumeRow(ui, rows, "Master", database.GetUiText("OPTIONS_MASTER")); // 마스터 볼륨 조작
+            var (bgm, bgmValue) = VolumeRow(ui, rows, "Bgm", database.GetUiText("OPTIONS_BGM")); // 배경음 볼륨 조작
+            var (sfx, sfxValue) = VolumeRow(ui, rows, "Sfx", database.GetUiText("OPTIONS_SFX")); // 효과음 볼륨 조작
 
-            var close = ui.Button("CloseButton", card, "닫기", ButtonStyle.Primary, 34f);
-            UIFactory.AnchorBottom((RectTransform)close.transform, new Vector2(280f, 84f), 40f);
+            AddSettingsHeading(ui, card, database.GetUiText("OPTIONS_GRAPHICS"), new Vector2(-322f, -10f)); // 그래픽 옵션 범주
+            AddSettingsHeading(ui, card, database.GetUiText("OPTIONS_GAMEPLAY"), new Vector2(0f, -10f)); // 게임 플레이와 접근성 범주
+            AddSettingsHeading(ui, card, database.GetUiText("OPTIONS_INPUT"), new Vector2(322f, -10f)); // 입력 옵션 범주
+            var display = AddOptionButton(ui, card, "SettingsDisplayMode", new Vector2(-322f, -68f)); // 창 모드 설정 조작
+            var motion = AddOptionButton(ui, card, "SettingsReduceMotion", new Vector2(0f, -68f)); // 보드 연출 줄이기 조작
+            var tutorial = AddOptionButton(ui, card, "SettingsAutoTutorial", new Vector2(0f, -128f)); // 자동 조작 안내 설정
+            var rightClick = AddOptionButton(ui, card, "SettingsRightClick", new Vector2(322f, -68f)); // 우클릭 취소 설정
+            var keys = ui.Text("InputKeys", card, database.GetUiText("OPTIONS_KEYS"), 20f, theme.textSecondary); // 사용 가능한 기본 PC 조작 표시
+            UIFactory.Place(keys.rectTransform, new Vector2(300f, 48f), new Vector2(322f, -128f)); // 입력 버튼 아래 단축키 표시
+            var language = ui.Text("SettingsLanguage", card, database.GetUiText("OPTIONS_LANGUAGE"), 22f, theme.textSecondary); // 현재 제공 언어 표시
+            UIFactory.Place(language.rectTransform, new Vector2(560f, 44f), new Vector2(0f, -215f)); // 옵션 하단 언어 위치
+            var close = ui.Button("CloseButton", card, database.GetUiText("OPTIONS_CLOSE"), ButtonStyle.Primary, 32f); // 공통 설정 닫기 조작
+            UIFactory.Place((RectTransform)close.transform, new Vector2(265f, 68f), new Vector2(0f, -298f)); // 설정 확인 위치
+            var error = ui.Text("SettingsError", card, "", 20f, theme.danger); // 파일 쓰기 실패의 실제 표시
+            UIFactory.Place(error.rectTransform, new Vector2(790f, 42f), new Vector2(0f, -363f)); // 화면을 닫기 전 재시도 안내 위치
 
             UIFactory.Wire(panel,
                 ("masterSlider", master), ("bgmSlider", bgm), ("sfxSlider", sfx),
                 ("masterValueText", masterValue), ("bgmValueText", bgmValue), ("sfxValueText", sfxValue),
-                ("closeButton", close));
+                ("closeButton", close), ("displayMode", display), ("reduceMotion", motion), // 그래픽과 접근성 조작 연결
+                ("autoTutorial", tutorial), ("rightClick", rightClick), ("errorLabel", error)); // 조작 안내와 파일 쓰기 피드백 연결
             dim.gameObject.SetActive(false); // 모든 씬에서 버튼으로 열기 전 설정 창 감춤
             return panel;
         }
+
+        private static void AddSettingsHeading(UIFactory ui, Transform parent, string label, Vector2 position) // 범주와 해당 열의 옵션들을 같은 위치에 정렬
+        { // 설정 범주 표시 시작
+            var heading = ui.Text("OptionGroup", parent, label, 24f, ui.Theme.accent, FontStyles.Bold); // 설정 범주 제목
+            UIFactory.Place(heading.rectTransform, new Vector2(300f, 44f), position); // 지정된 설정 범주의 위치
+        } // 설정 범주 표시 끝
+
+        private static Button AddOptionButton(UIFactory ui, Transform parent, string name, Vector2 position) // 실제 적용할 설정값의 버튼
+        { // 설정 버튼 조립 시작
+            var button = ui.Button(name, parent, "", ButtonStyle.Secondary, 22f); // 문구를 현재 적용 상태로 갱신할 버튼
+            UIFactory.Place((RectTransform)button.transform, new Vector2(284f, 49f), position); // 같은 열의 설정 조작 크기 적용
+            return button; // 설정 패널에 연결할 조작 참조
+        } // 설정 버튼 조립 끝
 
         private static (Slider slider, TMP_Text value) VolumeRow(UIFactory ui, Transform parent, string name, string label)
         {

@@ -23,12 +23,16 @@ namespace ProjectP.Data
         [SerializeField] private List<RewardData> rewards = new List<RewardData>(); // 방과 스테이지에서 참조할 보상표
         [SerializeField] private List<EventData> events = new List<EventData>(); // 사건 방에서 사용할 선택지 원본
         [SerializeField] private List<StoryData> stories = new List<StoryData>(); // 스토리 방의 장면 원본
+        [SerializeField] private GameAudioCues audioCues; // 정식 게임의 상황별 효과음 원본
+        [SerializeField] private List<UiTextEntry> uiTexts = new List<UiTextEntry>(); // 설정과 안내에 쓰는 한국어 문구
 
         public PuzzleConfig Puzzle => puzzleConfig;
         public IReadOnlyList<GemData> Gems => gems;
         public IReadOnlyList<CharacterData> Characters => characters; // 캐릭터 정의 읽기 전용 목록
         public IReadOnlyList<EnemyData> Enemies => enemies; // 적 정의 읽기 전용 목록
         public IReadOnlyList<StageData> Stages => stages; // 스테이지 선택과 시드 생성용 정의 목록
+        public GameAudioCues AudioCues => audioCues; // Boot에서 연결할 효과음 에셋들
+        public string GetUiText(string key) => uiTexts.Find(item => item != null && item.key == key)?.text ?? key; // 문구 작성 전에 키로 누락 위치 확인
 
         public EventData GetEvent(string id) => string.IsNullOrWhiteSpace(id) ? null : events.Find(item => item != null && item.Id == id); // 해당 방의 실제 이벤트 원본
         public StoryData GetStory(string id) => string.IsNullOrWhiteSpace(id) ? null : stories.Find(item => item != null && item.Id == id); // 해당 방의 실제 스토리 원본
@@ -154,4 +158,11 @@ namespace ProjectP.Data
             } // 시작 인원 누락 처리 끝
         } // 캐릭터 목록 검증 끝
     }
+
+    [Serializable] // 에셋에 기록하는 한국어 문구
+    public sealed class UiTextEntry // Text Key와 실제 표시 문자열의 연결
+    { // 설정 텍스트 항목 시작
+        public string key; // 화면에서 조회할 안정적인 키
+        public string text; // 현재 제공하는 한국어 문자열
+    } // 설정 텍스트 항목 끝
 }

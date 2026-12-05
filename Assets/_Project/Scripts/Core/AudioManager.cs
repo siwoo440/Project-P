@@ -13,17 +13,20 @@ namespace ProjectP.Core
 
     /// <summary>
     /// BGM 1채널과 효과음 재생을 담당하고 설정의 볼륨을 적용한다.
-    /// 실제 사운드 에셋과 세부 채널(UI·보이스·환경음)은 35일차에 확장한다.
+    /// 선택·공격·피격과 메뉴 등 짧은 효과음의 공통 재생 채널.
     /// </summary>
     public class AudioManager : MonoBehaviour
     {
         private AudioSource bgmSource;
         private AudioSource sfxSource;
         private SettingsData settings;
+        private GameAudioCues cues; // Boot에 등록된 상황별 효과음 원본
+        private SettingsData CurrentSettings => GameServices.Save?.Settings ?? settings; // 파일에서 다시 읽은 현재 설정 적용
 
-        public void Initialize(SettingsData settings)
+        public void Initialize(SettingsData settings, GameAudioCues cues = null) // 기존 볼륨과 효과음 원본 연결
         {
             this.settings = settings ?? throw new ArgumentNullException(nameof(settings));
+            this.cues = cues; // 실제 게임의 공통 효과음 참조
 
             bgmSource = gameObject.AddComponent<AudioSource>();
             bgmSource.playOnAwake = false;
@@ -37,9 +40,9 @@ namespace ProjectP.Core
 
         public int GetVolume(VolumeChannel channel) => channel switch
         {
-            VolumeChannel.Master => settings.masterVolume,
-            VolumeChannel.Bgm => settings.bgmVolume,
-            VolumeChannel.Sfx => settings.sfxVolume,
+            VolumeChannel.Master => CurrentSettings.masterVolume, // 현재 설정의 마스터 볼륨
+            VolumeChannel.Bgm => CurrentSettings.bgmVolume, // 현재 설정의 배경음 볼륨
+            VolumeChannel.Sfx => CurrentSettings.sfxVolume, // 현재 설정의 효과음 볼륨
             _ => throw new ArgumentOutOfRangeException(nameof(channel))
         };
 
@@ -50,11 +53,12 @@ namespace ProjectP.Core
         public void SetVolume(VolumeChannel channel, int value)
         {
             value = Mathf.Clamp(value, 0, 100);
+            var current = CurrentSettings; // 실제 옵션 파일에 기록할 설정 객체
             switch (channel)
             {
-                case VolumeChannel.Master: settings.masterVolume = value; break;
-                case VolumeChannel.Bgm: settings.bgmVolume = value; break;
-                case VolumeChannel.Sfx: settings.sfxVolume = value; break;
+                case VolumeChannel.Master: current.masterVolume = value; break; // 마스터 볼륨 적용
+                case VolumeChannel.Bgm: current.bgmVolume = value; break; // 배경음 볼륨 적용
+                case VolumeChannel.Sfx: current.sfxVolume = value; break; // 효과음 볼륨 적용
                 default: throw new ArgumentOutOfRangeException(nameof(channel));
             }
 
@@ -64,9 +68,10 @@ namespace ProjectP.Core
         /// <summary>설정 볼륨을 다시 적용한다.</summary>
         public void ApplyVolume()
         {
-            var master = settings.masterVolume / 100f;
-            bgmSource.volume = master * settings.bgmVolume / 100f;
-            sfxSource.volume = master * settings.sfxVolume / 100f;
+            var current = CurrentSettings; // 방금 적용한 설정의 실제 볼륨
+            var master = current.masterVolume / 100f; // 마스터 볼륨의 정규화
+            bgmSource.volume = master * current.bgmVolume / 100f; // 배경음 채널의 최종 볼륨
+            sfxSource.volume = master * current.sfxVolume / 100f; // 효과음 채널의 최종 볼륨
         }
 
         public void PlayBgm(AudioClip clip)
@@ -79,6 +84,7 @@ namespace ProjectP.Core
         }
 
         public void StopBgm() => bgmSource.Stop();
+        public void PlayCue(GameSound sound) => PlaySfx(cues?.Get(sound)); // 등록한 행동에 맞는 효과음만 재생
 
         public void PlaySfx(AudioClip clip)
         {

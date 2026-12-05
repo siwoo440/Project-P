@@ -1,5 +1,6 @@
 using System; // 수명 관리와 전투 화면 갱신 알림
 using System.Collections.Generic; // 전투에 참가하는 적과 보석 경로
+using ProjectP.Core; // 실제 피해와 스킬에 연결할 효과음
 using ProjectP.Data; // 확정 편성과 적 데이터
 using ProjectP.Gameplay.Puzzle; // 보드에서 발생한 전투 입력
 using ProjectP.Gameplay.Stage; // 임시 강화의 실제 상품 효과
@@ -71,8 +72,13 @@ namespace ProjectP.Gameplay.Battle // 퍼즐과 전투 상태를 연결하는 �
                 return true; // 적 차례로 전환
             } // 플레이어 입력 종료 끝
 
-            if (!Encounter.ExecuteEnemyPhase(puzzle.ApplyEnemyBoardEffect)) return false; // 보드 정리 완료 후에만 실제 적 행동 실행
+            var active = Encounter; // 다음 턴에서 전투가 끝나도 비교할 조우
+            var previousHp = active.PlayerHp + active.Player.Shield; // 피해를 받기 전의 체력과 보호막
+            if (!active.ExecuteEnemyPhase(puzzle.ApplyEnemyBoardEffect)) return false; // 보드 정리 완료 후에만 실제 적 행동 실행
+            var enemyHit = active.PlayerHp + active.Player.Shield < previousHp; // 적 행동에서 적용된 실제 피격 여부
+            var beforeStatus = active.PlayerHp; // 다음 턴의 지속 피해 전 메인 체력
             StartPlayerTurn(); // 다음 턴 또는 패배 화면 상태 적용
+            if (enemyHit || active.PlayerHp < beforeStatus) GameServices.Audio?.PlayCue(GameSound.Hit); // 체력 또는 보호막을 실제로 잃은 적 행동
             return true; // 적 단계 진행
         } // 턴 진행 끝
 
@@ -86,6 +92,7 @@ namespace ProjectP.Gameplay.Battle // 퍼즐과 전투 상태를 연결하는 �
         public bool TryUseSkill(int slot) // 현재 파티 대표 스킬 사용
         { // 스킬 입력 연결 시작
             if (Party == null || !Party.TryUse(slot, Encounter, puzzle)) return false; // 사용 제한과 스킬 효과 검증
+            GameServices.Audio?.PlayCue(GameSound.Skill); // 성공적으로 발동한 대표 스킬
             NotifyChanged(); // 피해와 쿨타임·승리 화면 갱신
             return true; // 스킬 사용 성공
         } // 스킬 입력 연결 끝
@@ -172,7 +179,13 @@ namespace ProjectP.Gameplay.Battle // 퍼즐과 전투 상태를 연결하는 �
         private void OnEffectsResolved(EffectSummary summary) // 보석 경로 효과를 전투 대상으로 전달
         { // 보석 효과 적용 시작
             if (Encounter == null) return; // 단독 보드의 효과 건너뜀
-            Encounter.ApplyGemEffects(summary); // 실제 피해와 회복, 지연 처리
+            var active = Encounter; // 순차 피해를 받을 실제 조우
+            var beforeHp = 0m; // 보석 효과 전 생존 적들의 총 체력
+            for (var index = 0; index < active.EnemyCount; index++) beforeHp += active.EnemyHp(index); // 대상 전환을 포함하는 전체 피해 비교
+            active.ApplyGemEffects(summary); // 실제 피해와 회복, 지연 처리
+            var afterHp = 0m; // 보석 효과를 전달한 뒤 전체 체력
+            for (var index = 0; index < active.EnemyCount; index++) afterHp += active.EnemyHp(index); // 보석 처리 뒤 남아 있는 적 체력
+            if (afterHp < beforeHp) GameServices.Audio?.PlayCue(GameSound.Attack); // 적이 실제 피해를 받은 경로 확정의 공격음
             NotifyChanged(); // 즉시 처치와 대상 전환 표시
         } // 보석 효과 적용 끝
 

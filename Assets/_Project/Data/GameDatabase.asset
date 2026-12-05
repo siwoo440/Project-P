@@ -11,6 +11,53 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 646bda180a1a41b39219c0a4ae847c1e, type: 3}
   m_Name: GameDatabase
+  audioCues:
+    gemSelect: {fileID: 8300000, guid: 722205dec8ac4e558364fe3c471cf001, type: 3}
+    gemConfirm: {fileID: 8300000, guid: 722205dec8ac4e558364fe3c471cf002, type: 3}
+    attack: {fileID: 8300000, guid: 722205dec8ac4e558364fe3c471cf003, type: 3}
+    hit: {fileID: 8300000, guid: 722205dec8ac4e558364fe3c471cf004, type: 3}
+    skill: {fileID: 8300000, guid: 722205dec8ac4e558364fe3c471cf005, type: 3}
+    fever: {fileID: 8300000, guid: 722205dec8ac4e558364fe3c471cf006, type: 3}
+    ui: {fileID: 8300000, guid: 722205dec8ac4e558364fe3c471cf007, type: 3}
+  uiTexts:
+  - key: OPTIONS_TITLE
+    text: 설정
+  - key: OPTIONS_SOUND
+    text: 사운드
+  - key: OPTIONS_MASTER
+    text: 마스터 볼륨
+  - key: OPTIONS_BGM
+    text: 배경음
+  - key: OPTIONS_SFX
+    text: 효과음
+  - key: OPTIONS_GRAPHICS
+    text: 그래픽
+  - key: OPTIONS_GAMEPLAY
+    text: 게임 플레이·접근성
+  - key: OPTIONS_INPUT
+    text: 조작
+  - key: OPTIONS_LANGUAGE
+    text: 언어 · 한국어
+  - key: OPTIONS_WINDOW
+    text: 창 모드
+  - key: OPTIONS_FULLSCREEN
+    text: 전체 화면
+  - key: OPTIONS_MOTION
+    text: 연출 줄이기
+  - key: OPTIONS_TUTORIAL
+    text: 안내 자동 표시
+  - key: OPTIONS_RIGHT_CLICK
+    text: 우클릭 취소
+  - key: OPTIONS_KEYS
+    text: 드래그로 연결 · Esc로 취소
+  - key: OPTIONS_ON
+    text: 켜짐
+  - key: OPTIONS_OFF
+    text: 꺼짐
+  - key: OPTIONS_CLOSE
+    text: 닫기
+  - key: OPTIONS_SAVE_FAILED
+    text: 설정을 저장하지 못했습니다. 다시 시도하세요.
   m_EditorClassIdentifier: 
   puzzleConfig: {fileID: 11400000, guid: 181020c00d67fc247afe338b9b648f5b, type: 2}
   gems:

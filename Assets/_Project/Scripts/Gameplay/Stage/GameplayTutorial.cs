@@ -42,7 +42,7 @@ namespace ProjectP.Gameplay.Stage // 조작 안내 영역
             puzzle = source; // 일반 도전과 공유할 보드
             recordActions = stage?.Session.stageId == "STAGE_PROTO_01"; // 첫 스테이지에서만 조작 숙련 확인
             open.gameObject.SetActive(stage != null); // 실제 도전에만 안내 버튼 표시
-            panel.SetActive(recordActions && GameServices.Save.Data.tutorialActions != TutorialAction.All); // 미완료 조작의 자동 표시
+            panel.SetActive(recordActions && GameServices.Save.Settings.autoTutorial && GameServices.Save.Data.tutorialActions != TutorialAction.All); // 옵션에서 허용한 미완료 조작 자동 표시
             open.onClick.AddListener(() => panel.SetActive(!panel.activeSelf)); // 현재 안내 열기 또는 접기
             close.onClick.AddListener(() => panel.SetActive(false)); // 진행을 보존하고 화면 숨김
             puzzle.ConnectionChanged += OnConnectionChanged; // 실제 선택과 되돌리기 감지

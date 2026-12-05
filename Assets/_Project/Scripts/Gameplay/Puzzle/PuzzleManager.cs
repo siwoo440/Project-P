@@ -182,7 +182,9 @@ namespace ProjectP.Gameplay.Puzzle
             if (turn == null || IsResolving || turn.CanAct) return; // 진행 중인 턴의 중복 시작 방지
 
             CancelConnection();
+            var previouslyInFever = turn.FeverTurnsRemaining > 0; // 연속 턴이 아닌 첫 피버의 판정
             turn.StartTurn();
+            if (!previouslyInFever && turn.FeverTurnsRemaining > 0) GameServices.Audio?.PlayCue(GameSound.Fever); // 실제 피버 시작에서만 발동음
             path.MaxLength = turn.ActionPoints.Current;
             boardView.SetLocked(false);
             TurnStarted?.Invoke(turn.Number);
@@ -242,6 +244,7 @@ namespace ProjectP.Gameplay.Puzzle
             if (!CanAct || path.Begin(position) != ConnectionResult.Added) return false;
 
             ConnectionChanged?.Invoke(path.Positions);
+            GameServices.Audio?.PlayCue(GameSound.GemSelect); // 첫 보석 선택이 성공했을 때의 짧은 효과음
             return true;
         }
 
@@ -250,6 +253,7 @@ namespace ProjectP.Gameplay.Puzzle
             if (!CanAct) return ConnectionResult.NotStarted;
 
             var result = path.TryAdd(position);
+            if (result == ConnectionResult.Added) GameServices.Audio?.PlayCue(GameSound.GemSelect); // 경로가 늘어날 때만 보석 선택음
             if (result == ConnectionResult.Added || result == ConnectionResult.Backtracked) ConnectionChanged?.Invoke(path.Positions);
             return result;
         }
@@ -270,6 +274,7 @@ namespace ProjectP.Gameplay.Puzzle
                     path.TryConfirm(out var confirmed);
                     turn.MarkActed();
                     IsResolving = true; // 효과 전달 중 새로운 턴이나 입력 방지
+                    GameServices.Audio?.PlayCue(GameSound.GemConfirm); // 유효 연결의 확정 효과음
                     ConnectionConfirmed?.Invoke(confirmed);
                     var summary = ApplyEffects(confirmed);
                     turn.ChargeFever(confirmed.Count, summary.ComboCount); // 확정 경로의 피버 게이지 충전

@@ -1,3 +1,4 @@
+using ProjectP.Core; // 입력에 적용할 저장된 조작 옵션
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
@@ -89,7 +90,7 @@ namespace ProjectP.Gameplay.Puzzle
         {
             if (!dragging) return;
 
-            var rightClicked = Mouse.current != null && Mouse.current.rightButton.wasPressedThisFrame;
+            var rightClicked = GameServices.Save?.Settings.rightClickCancels != false && Mouse.current != null && Mouse.current.rightButton.wasPressedThisFrame; // 설정에서 허용한 우클릭 취소
             var escapePressed = Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame;
             if (!rightClicked && !escapePressed) return;
 
