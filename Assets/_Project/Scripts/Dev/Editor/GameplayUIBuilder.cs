@@ -90,7 +90,17 @@ namespace ProjectP.EditorTools // 정식 Gameplay 씬 조립 영역
             UIFactory.Place(shopStatus.rectTransform, new Vector2(670f, 44f), new Vector2(0f, -68f)); // 상품 아래의 안내 글자
             var shopRefresh = AddButton(ui, shop, "GameplayShopRefresh", "갱신 · 50", new Vector2(-157f, -123f), 270f); // 진열 갱신 비용과 버튼
             var shopLeave = AddButton(ui, shop, "GameplayShopLeave", "나가기", new Vector2(157f, -123f), 270f); // 탐험 복귀 버튼
-            var statePanels = new[] { exploration.gameObject, battle.gameObject, reward.gameObject, defeat.gameObject, cleared.gameObject, shop.gameObject }; // 공통 HUD의 상태 패널 표시 순서
+            var (eventPanel, eventDescription) = StatePanel(ui, root.transform, "GameplayEvent", "", ""); // 보드 위의 사건 설명과 선택 영역
+            var eventTitle = eventPanel.Find("Title").GetComponent<TMP_Text>(); // 방별 제목을 연결할 글자
+            var eventOptions = new Button[EventData.MaxChoices]; // 사건 데이터와 일치하는 최대 선택 수
+            for (var index = 0; index < eventOptions.Length; index++) // 이동 패널과 같은 가로 위치에 고정
+            { // 사건 선택 버튼 조립 시작
+                var option = AddButton(ui, eventPanel, $"GameplayEventChoice{index + 1}", "", new Vector2(-344f + index * 344f, -74f), 330f); // 행동과 결과가 보이는 선택
+                ((RectTransform)option.transform).sizeDelta = new Vector2(330f, 70f); // 선택 설명 두 줄을 담는 범위
+                option.GetComponentInChildren<TMP_Text>().fontSize = 20f; // 일반 버튼보다 긴 결과의 글자 크기
+                eventOptions[index] = option; // 실제 선택지 설정을 연결할 버튼
+            } // 사건 선택 버튼 조립 끝
+            var statePanels = new[] { exploration.gameObject, battle.gameObject, reward.gameObject, defeat.gameObject, cleared.gameObject, shop.gameObject, eventPanel.gameObject }; // 공통 HUD의 상태 패널 표시 순서
             foreach (var panel in statePanels) panel.SetActive(false); // 세션 처리 전 겹쳐 보이는 패널 방지
 
             UIFactory.Wire(board, ("cancelOverlay", PuzzleTestBuilder.BuildCancelOverlay(ui, root.transform))); // 공통 보드 외부 취소 표시
@@ -103,6 +113,8 @@ namespace ProjectP.EditorTools // 정식 Gameplay 씬 조립 영역
                 ("settingsButton", options), ("settings", optionsPanel)); // 기존 설정 패널 연결
             UIFactory.Wire(controller, ("shopRefresh", shopRefresh), ("shopLeave", shopLeave), ("shopStatus", shopStatus)); // 상점 조작과 안내 연결
             UIFactory.WireArray(controller, "shopOffers", shopOffers); // 네 정식 슬롯 직렬화
+            UIFactory.Wire(controller, ("eventTitle", eventTitle), ("eventDescription", eventDescription)); // 사건별 표시 문구 연결
+            UIFactory.WireArray(controller, "eventOptions", eventOptions); // 사건 선택 순서와 버튼 연결
             UIFactory.WireArray(controller, "skills", skills); // 실제 공통 스킬 사용 연결
             UIFactory.WireArray(controller, "enemies", enemyCards); // 적 행동과 대상 선택 표시 연결
             UIFactory.WireArray(controller, "roomButtons", rooms); // 이동 방향 버튼을 현재 방 연결과 연동

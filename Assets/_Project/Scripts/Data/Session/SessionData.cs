@@ -35,6 +35,7 @@ namespace ProjectP.Data
         // --- 스테이지 임시 자원 (스테이지 종료 시 소멸) ---
         /// <summary>상점 전용 임시 재화. 영구 재화와 절대 섞지 않는다. 기획서 8.3, 8.4</summary>
         public int tempCurrency;
+        public int nextRoomCurrency; // 다음 이동이 확정되면 받을 일회성 재화
         public int pendingExperience; // 스테이지 완료까지 받기만 한 경험치
         public int pendingGrowthCurrency; // 스테이지 완료 시 받을 영구 재화
         public bool stageRewardSettled; // 같은 도전의 클리어 정산 완료 여부

@@ -23,6 +23,7 @@ namespace ProjectP.Data // 런타임 탐험 데이터 영역
         public string enemyGroupId; // 지정된 적 그룹 식별자
         public List<string> enemyIds = new List<string>(); // 적 배치 순서
         public string eventId; // 연결된 이벤트
+        public string eventChoiceId; // 처리한 사건의 선택 결과
         public string shopId; // 연결된 상점
         public string rewardId; // 연결된 방 보상
         public string entryCondition; // 방 진입 조건 식별자

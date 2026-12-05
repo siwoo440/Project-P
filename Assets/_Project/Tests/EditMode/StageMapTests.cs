@@ -125,6 +125,17 @@ namespace ProjectP.Tests.EditMode // 랜덤 스테이지 규칙 검증
             Assert.IsFalse(stage.TryRefreshShop(_ => Assert.Fail())); // 두 번째 갱신과 저장 차단
         } // 상점 거래 검사 끝
 
+        [Test] // 이벤트 방에 입장할 때 같은 씬의 상태 전환 검증
+        public void EventRoom_UsesItsOwnGameplayState() // 연결된 사건 방을 이동 상태로 건너뛰지 않는지 확인
+        { // 사건 방 진입 검사 시작
+            var map = ConnectedFixture(0f); // 입구에서 이어진 고정 방
+            map.rooms[1].roomType = RoomType.Event; // 실제 이동 가능한 사건 방
+            map.rooms[1].eventId = "PROTO_EVENT_01"; // 카탈로그의 사건 식별자
+            var stage = new StageManager(new SessionData { map = map }); // 게임을 실행하는 동일한 상태 모델
+            Assert.IsTrue(stage.TryMoveTo(1)); // 실제 연결을 거친 방 이동
+            Assert.AreEqual(GameplayStateType.Event, stage.State); // 같은 씬의 사건 선택 상태
+        } // 사건 방 진입 검사 끝
+
         private static List<int> Reachable(StageMap map) // 입구에서 방문 가능한 모든 방 탐색
         { // 연결 범위 조회 시작
             var visited = new List<int> { 0 }; // 입구 방문 표시

@@ -274,6 +274,54 @@ namespace ProjectP.Tests.EditMode // 스테이지 화면 검증 영역
             yield return new ExitPlayMode(); // 실제 화면 통합 검증 종료
         } // 상점 씬 검사 끝
 
+        [UnityTest] // 실제 사건 선택과 체크포인트 복원 확인
+        public IEnumerator Gameplay_EventChoiceAndNextRoomGrantAreAppliedOnce() // 화면 조건과 방 이동 효과의 통합 검사
+        { // 사건 통합 검사 시작
+            EditorSceneManager.OpenScene("Assets/_Project/Scenes/00_Boot.unity"); // 정식 Boot로 진입
+            yield return new EnterPlayMode(); // 실제 Unity 씬 시작
+            yield return WaitForScene(SceneNames.Title); // 저장 서비스 준비 대기
+            InitializeIsolatedProfile(); // 검증 전용 저장 위치
+            GameServices.Save.Data.hubPartyIds = new List<string> { "CH001", "CH006", "CH009", "CH013" }; // 입장 가능한 파티
+            GameServices.Save.Data.clearedStageIds.Add("STAGE_PROTO_01"); // 고정된 스테이지 입장 흐름
+            Assert.IsTrue(GameServices.Scenes.Load(SceneNames.MainHub)); // 정식 허브 열기
+            yield return WaitForScene(SceneNames.MainHub); // 스테이지 목록 준비 대기
+            EnterStageFromCatalog(); // 게임의 입장 버튼 사용
+            yield return WaitForScene(SceneNames.Gameplay); // 같은 퍼즐 씬 진입 확인
+            var stage = Object.FindFirstObjectByType<GameplayUIController>().Stage; // 현재 씬의 도전
+            var roomId = stage.Rooms.Connections[0]; // 입구와 붙은 검증 방
+            var room = stage.Rooms.GetRoom(roomId); // 맵에 먼저 배치된 조우 사본
+            room.roomType = RoomType.Event; // 배치 시드와 무관한 사건 설정
+            room.eventId = "PROTO_EVENT_01"; // 실제 게임 데이터의 사건 키
+            ClickGameplay("GameplayMove1"); // 실제 이동 버튼으로 사건 방 입장
+            Assert.AreEqual(GameplayStateType.Event, stage.State); // 사건 패널 전환 확인
+            Assert.IsFalse(GameObject.Find("GameplayEventChoice1").GetComponent<Button>().interactable); // 잔액과 부상 조건의 제한 확인
+            Assert.AreEqual(GameplayStateType.Event, ReadTestSave().suspendedSession.gameplayState); // 미해결 사건에서의 시작 자동 저장
+            Assert.Throws<System.IO.IOException>(() => ChooseEventWithFailedSave()); // 효과 도중 기록 실패의 재시도 가능성
+            Assert.IsFalse(room.isEmpty); // 저장 실패 후 사건 복원
+            Assert.AreEqual(0, stage.Session.nextRoomCurrency); // 적용 전 다음 방 효과로 원복
+            Assert.IsEmpty(stage.Session.tempBuffs); // 적용 전 임시 효과 목록으로 원복
+            ClickGameplay("GameplayEventChoice3"); // 실제 사건 선택 버튼 사용
+            Assert.AreEqual(GameplayStateType.Exploration, stage.State); // 선택 후 같은 씬에서 이동 복귀
+            Assert.AreEqual("FOLLOW", room.eventChoiceId); // 선택한 사건 기록
+            Assert.IsTrue(room.isEmpty); // 재방문에 같은 사건 재생 방지
+            Assert.AreEqual(15, ReadTestSave().suspendedSession.nextRoomCurrency); // 다음 이동을 위한 파일 저장
+            yield return ResumeFromDisk(); // 타이틀에서 이어하기로 도전 복원
+            stage = Object.FindFirstObjectByType<GameplayUIController>().Stage; // 파일 복원으로 새로 생성한 도전 관리자
+            Assert.AreEqual("NEXT_SHIELD", stage.Session.tempBuffs[0].buffId); // 다음 전투 효과 저장 검사
+            ClickRoom(stage, 0); // 입구 이동으로 예약된 재화 확정
+            Assert.AreEqual(15, ReadTestSave().suspendedSession.tempCurrency); // 성립한 이동의 추가 재화 저장
+            ClickRoom(stage, roomId); // 같은 사건의 재방문
+            Assert.AreEqual(GameplayStateType.Exploration, stage.State); // 선택이 끝난 방은 이동 상태 유지
+            Assert.AreEqual(15, stage.Session.tempCurrency); // 같은 효과의 추가 지급 방지
+            yield return new ExitPlayMode(); // 씬 통합 검증 종료
+        } // 사건 통합 검사 끝
+
+        private static void ChooseEventWithFailedSave() // 실제 도전 상태에서 파일 오류 재현
+        { // 저장 오류 시뮬레이션 시작
+            var stage = Object.FindFirstObjectByType<GameplayUIController>().Stage; // 씬의 현재 사건
+            stage.TryChooseEvent(2, 100, _ => throw new System.IO.IOException("test")); // 임시 효과를 주는 선택의 파일 오류
+        } // 저장 오류 시뮬레이션 끝
+
         private static void ClickRoom(StageManager stage, int room) => ClickGameplay($"GameplayMove{new List<int>(stage.Rooms.Connections).IndexOf(room) + 1}"); // 연결 목록에서 목적지 버튼 선택
 
         private static void ClickGameplay(string key) // 실제 공개 씬의 버튼 입력
@@ -472,6 +520,7 @@ namespace ProjectP.Tests.EditMode // 스테이지 화면 검증 영역
                 Assert.That(slot, Is.GreaterThanOrEqualTo(0)); // 화면에 유효한 방향인지 확인
                 var button = GameObject.Find($"GameplayMove{slot + 1}").GetComponent<Button>(); // 정식 Gameplay 이동 버튼
                 Assert.IsTrue(button.interactable); // 유효한 연결 방향만 표시되는지 확인
+                if (stage.Rooms.GetRoom(destination).VisibleType == RoomType.Event) stage.Rooms.GetRoom(destination).roomType = RoomType.Empty; // 전투 보상 검사에서 별개 사건의 재화 제외
                 button.onClick.Invoke(); // 씬의 실제 이동 입력 사용
                 Assert.AreEqual(destination, stage.Session.currentRoomIndex); // 선택한 방으로 들어갔는지 확인
                 if (stage.State == GameplayStateType.Shop) GameObject.Find("GameplayShopLeave").GetComponent<Button>().onClick.Invoke(); // 실제 경로의 상점을 나가고 이동 계속

@@ -10,12 +10,14 @@ namespace ProjectP.Gameplay.Stage // Gameplay 상태 관리 영역
     { // 스테이지 관리자 시작
         private readonly StageData definition; // 스테이지 종료와 보상표 선택 값
         private readonly Func<string, RewardValues?> rewardLookup; // 에셋으로 지정한 임시와 영구 보상 조회
+        private readonly Func<string, EventData> eventLookup; // 방 사건의 조건과 결과 원본 조회
 
-        public StageManager(SessionData session, StageData definition = null, Func<string, RewardValues?> rewardLookup = null) // 세션과 스테이지 배치·보상 원본 연결
+        public StageManager(SessionData session, StageData definition = null, Func<string, RewardValues?> rewardLookup = null, Func<string, EventData> eventLookup = null) // 세션과 스테이지 배치·보상·이벤트 연결
         { // 스테이지 상태 초기화 시작
             Session = session ?? throw new ArgumentNullException(nameof(session)); // 비어 있는 세션에서 진행 금지
             this.definition = definition; // 테스트와 실제 스테이지에서 종료 규칙 선택
             this.rewardLookup = rewardLookup; // 스테이지·방별 보상 원본 조회
+            this.eventLookup = eventLookup; // 배치된 사건의 설정 조회
             Rooms = new RoomManager(Session, definition); // 새 맵 배치 또는 이전 맵 복원
             Session.battleRecords ??= new List<RoomBattleProgress>(); // 이전 세션에 비어 있는 전투 목록 초기화
             Session.shopStates ??= new List<RoomShopProgress>(); // 이전 세션에 비어 있는 상점 목록 초기화
@@ -34,6 +36,7 @@ namespace ProjectP.Gameplay.Stage // Gameplay 상태 관리 영역
         public RoomBattleProgress CurrentBattle => Session.battleRecords.FindLast(record => record?.roomId == Session.currentRoomIndex); // 같은 방에서 마지막으로 시작한 조우
         public GameplayStateType State => Session.gameplayState; // 같은 씬의 현재 상태
         public RoomShopProgress CurrentShop => Session.shopStates.Find(record => record?.roomId == Session.currentRoomIndex); // 현재 방의 저장된 진열 조회
+        public EventData CurrentEvent => eventLookup?.Invoke(Rooms.Current?.eventId); // 현재 방의 사건과 선택지 조회
         public event Action<GameplayStateType> StateChanged; // 공통 HUD에 새 상태 알림
 
         public bool RestoreCheckpointState() // 다음 게임 진입에 맞춰 마지막 저장 상태 정규화
@@ -84,6 +87,9 @@ namespace ProjectP.Gameplay.Stage // Gameplay 상태 관리 영역
         public bool TryMoveTo(int roomId) // 연결된 방에 진입하고 현재 상황 표시
         { // 탐험 이동 시작
             if (State != GameplayStateType.Exploration || !Rooms.TryMoveTo(roomId)) return false; // 다른 상태 또는 연결 없는 이동 금지
+            Session.tempCurrency = (int)Math.Min(int.MaxValue, (long)Session.tempCurrency + Session.nextRoomCurrency); // 이동에 성공한 다음 방의 일회성 보상
+            Session.nextRoomCurrency = 0; // 같은 재화 효과의 재사용 방지
+            if (Rooms.Current.VisibleType == RoomType.Event) return TryTransition(GameplayStateType.Exploration, GameplayStateType.Event); // 이벤트 선택 패널 열기
             if (Rooms.Current.VisibleType == RoomType.Shop) // 현재 방문한 방의 상점 확인
             { // 무조건 상점 진입 시작
                 ShopRules.Open(Session, Rooms.Current); // 비용 없이 최초 진열 또는 재방문 상태 읽기
@@ -98,6 +104,52 @@ namespace ProjectP.Gameplay.Stage // Gameplay 상태 관리 영역
         public bool TryBuyShopOffer(int slot, int maxHp, Action<SessionData> persist) => ShopRules.Buy(Session, CurrentShop, slot, maxHp, persist); // 확정된 구매와 탐험 상태 저장
 
         public bool TryRefreshShop(Action<SessionData> persist) => ShopRules.Refresh(Session, CurrentShop, persist); // 진열 갱신을 한 번 저장
+
+        public bool TryChooseEvent(int slot, int maxHp, Action<SessionData> persist) // 정식 선택지의 조건 검사와 일괄 반영
+        { // 이벤트 선택 시작
+            if (State != GameplayStateType.Event || Rooms.Current?.VisibleType != RoomType.Event) return false; // 미해결 이벤트 방에서만 선택 허용
+            var choices = CurrentEvent?.Choices; // 해당 이벤트의 원본 데이터에서 표시한 선택
+            if (choices == null || choices.Count == 0) return CommitEvent(null, maxHp, persist); // 제거되거나 누락된 원본의 안전한 이동 복귀
+            if (slot < 0 || slot >= Math.Min(choices.Count, EventData.MaxChoices)) return false; // 게임에 공개한 범위의 선택만 허용
+            var choice = choices[slot]; // 실행할 실제 사건 선택지
+            return CanChooseEvent(Session, choice, maxHp) && CommitEvent(choice, maxHp, persist); // 데이터 조건을 통과한 경우만 해당 효과 저장
+        } // 이벤트 선택 끝
+
+        internal static bool CanChooseEvent(SessionData session, EventChoice choice, int maxHp) => choice != null && session.tempCurrency >= choice.Cost // 비용을 감당할 수 있는지 검사
+            && (!choice.RequiresWound || session.mainCurrentHp < maxHp); // 부상 필요 조건에 맞는지 검사
+
+        private bool CommitEvent(EventChoice choice, int maxHp, Action<SessionData> persist) // 선택 완료·체력·재화·다음 방 효과의 원자적 저장
+        { // 사건 결과 적용 시작
+            var room = Rooms.Current; // 이번 선택이 끝나는 실제 방
+            var before = (Session.mainCurrentHp, Session.tempCurrency, Session.nextRoomCurrency, Session.tempBuffs.Count, room.eventChoiceId); // 파일 실패 시 필요한 원래 값
+            var gain = (long)Session.tempCurrency + (choice?.Currency ?? 0) - (choice?.Cost ?? 0); // 선택에 따른 순재화 증가량
+            var pending = (long)Session.nextRoomCurrency + (choice?.NextRoomCurrency ?? 0); // 다음 방에 남길 효과
+            var heal = (long)maxHp * (choice?.HealPercent ?? 0) / 100; // 원본에 지정된 최대 체력 비율 회복
+            if (heal > 0) Session.mainCurrentHp = (int)Math.Min(maxHp, Session.mainCurrentHp + heal); // 현재 메인 체력에 정해진 결과 적용
+            Session.tempCurrency = (int)Math.Min(int.MaxValue, gain); // 선택 결과의 임시 재화
+            Session.nextRoomCurrency = (int)Math.Min(int.MaxValue, pending); // 다음 방으로 유지되는 효과
+            var buff = choice?.Buff; // 다음 전투용 효과 원본
+            if (!string.IsNullOrEmpty(buff?.buffId)) Session.tempBuffs.Add(new TempBuff { buffId = buff.buffId, value = buff.value, remainingBattles = buff.remainingBattles }); // 원본과 분리한 임시 효과
+            room.eventChoiceId = choice?.Id ?? string.Empty; // 어떤 선택으로 해결했는지 기록
+            room.isEmpty = true; // 해결한 방의 후속 재방문에서 선택 중복 방지
+            Session.gameplayState = GameplayStateType.Exploration; // 결과 확정과 함께 이동 상태 복귀
+            try // 세션 전체 결과를 한 파일로 확정
+            { // 정상 저장 시작
+                persist(Session); // 사건 선택과 보상 거래 저장
+            } // 정상 저장 끝
+            catch // 저장 실패 시 해당 사건의 상태 원복
+            { // 원래 사건 상태 복구 시작
+                Session.mainCurrentHp = before.mainCurrentHp; // 직전 체력 복원
+                Session.tempCurrency = before.tempCurrency; // 직전 재화 복원
+                Session.nextRoomCurrency = before.nextRoomCurrency; // 직전 다음 방 효과 복원
+                if (Session.tempBuffs.Count > before.Count) Session.tempBuffs.RemoveAt(before.Count); // 이번에 추가한 효과만 제거
+                room.eventChoiceId = before.eventChoiceId; // 직전 선택 기록 복원
+                room.isEmpty = false; // 선택할 수 있는 사건 상태 복원
+                Session.gameplayState = GameplayStateType.Event; // 이벤트 패널을 열린 상태로 유지
+                throw; // 실패를 호출 화면에 전달
+            } // 원래 사건 상태 복구 끝
+            return true; // 이벤트 선택의 확정 성공
+        } // 사건 결과 적용 끝
 
         public bool TryRetryBattle() // 같은 방과 조우 기록을 다시 사용
         { // 전투 재도전 시작

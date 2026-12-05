@@ -45,3 +45,5 @@ MonoBehaviour:
   rewards:
   - {fileID: 11400000, guid: 4bb8aa1f55b898524bef2225f5263917, type: 2}
   - {fileID: 11400000, guid: ddb6eec8314525ca1165c67b6b129e29, type: 2}
+  events:
+  - {fileID: 11400000, guid: b5020dbe8994410f8c30d42cb639e005, type: 2}

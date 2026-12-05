@@ -20,12 +20,15 @@ namespace ProjectP.Data
         [SerializeField] private List<EnemyData> enemies = new List<EnemyData>(); // 적 정의와 행동 패턴 목록
         [SerializeField] private List<StageData> stages = new List<StageData>(); // 챕터별 스테이지 정의 목록
         [SerializeField] private List<RewardData> rewards = new List<RewardData>(); // 방과 스테이지에서 참조할 보상표
+        [SerializeField] private List<EventData> events = new List<EventData>(); // 사건 방에서 사용할 선택지 원본
 
         public PuzzleConfig Puzzle => puzzleConfig;
         public IReadOnlyList<GemData> Gems => gems;
         public IReadOnlyList<CharacterData> Characters => characters; // 캐릭터 정의 읽기 전용 목록
         public IReadOnlyList<EnemyData> Enemies => enemies; // 적 정의 읽기 전용 목록
         public IReadOnlyList<StageData> Stages => stages; // 스테이지 선택과 시드 생성용 정의 목록
+
+        public EventData GetEvent(string id) => string.IsNullOrWhiteSpace(id) ? null : events.Find(item => item != null && item.Id == id); // 해당 방의 실제 이벤트 원본
 
         public StageData GetStage(string id) // 세션의 스테이지 식별자로 생성 규칙 읽기
         { // 스테이지 정의 검색 시작

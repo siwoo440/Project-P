@@ -1,0 +1,54 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 9fb839557a8a4b348895c124d94184ba, type: 3}
+  m_Name: Event_Prototype
+  m_EditorClassIdentifier: ProjectP.Runtime::ProjectP.Data.EventData
+  id: PROTO_EVENT_01
+  title: 균열에 남은 기록
+  description: 흩어진 결정과 오래된 기록이 균열 입구에 남아 있습니다.
+  choices:
+  - id: PURIFY
+    label: 오염을 정화한다
+    outcome: 부상 시 체력 25% 회복 · 비용 25
+    cost: 25
+    requiresWound: 1
+    healPercent: 25
+    currency: 0
+    buff:
+      buffId:
+      value: 0
+      remainingBattles: 0
+    nextRoomCurrency: 0
+  - id: SALVAGE
+    label: 흩어진 결정을 줍는다
+    outcome: RunCurrency 30 획득
+    cost: 0
+    requiresWound: 0
+    healPercent: 0
+    currency: 30
+    buff:
+      buffId:
+      value: 0
+      remainingBattles: 0
+    nextRoomCurrency: 0
+  - id: FOLLOW
+    label: 기록을 따라간다
+    outcome: 다음 방 재화 15 · 다음 전투 보호막 10%
+    cost: 0
+    requiresWound: 0
+    healPercent: 0
+    currency: 0
+    buff:
+      buffId: NEXT_SHIELD
+      value: 10
+      remainingBattles: 1
+    nextRoomCurrency: 15
