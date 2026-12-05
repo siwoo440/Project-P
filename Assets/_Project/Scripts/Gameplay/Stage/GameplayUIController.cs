@@ -45,6 +45,7 @@ namespace ProjectP.Gameplay.Stage // Gameplay 공통 화면 영역
         [SerializeField] private TMP_Text storyText; // 현재 대사와 진행 페이지
         [SerializeField] private Image storyIllustration; // 장면의 선택적인 중앙 삽화
         [SerializeField] private Button storyNext; // 다음 대화 또는 장면 종료
+        [SerializeField] private GameplayTutorial tutorial; // 실제 입력에 반응하는 안내와 보드 피드백
         private BattleManager battleManager; // 현재 방 전투를 실행하는 공통 관리자
         private EnemyData[] activeEnemies; // 현재 방이 지정한 적 에셋 순서
         private int stageMaxHp; // 편성 패시브를 반영해 표시할 최대 체력
@@ -69,6 +70,7 @@ namespace ProjectP.Gameplay.Stage // Gameplay 공통 화면 영역
                 ApplyStageState(Stage.State, restored || StageManager.IsCombatState(Stage.State)); // 복원한 일반·보스 전투의 새 보드 시도 저장
             } // 스테이지 시작 준비 끝
             else Render(GameplayStateType.Exploration); // 직접 진입에서 세션 안내 표시
+            tutorial.Initialize(puzzle, Stage); // 저장한 튜토리얼 진행과 현재 보드 연결
 
             continueReward.onClick.AddListener(ContinueReward); // 보상 확인 후 이동 또는 스테이지 정산
             retry.onClick.AddListener(() => Stage?.TryRetryBattle()); // 현재 방의 전투 상태에 재진입
@@ -93,13 +95,19 @@ namespace ProjectP.Gameplay.Stage // Gameplay 공통 화면 영역
             for (var i = 0; i < skills.Length; i++) // 대표 스킬 버튼마다 슬롯 연결
             { // 대표 스킬 입력 등록 시작
                 var slot = i; // 현재 버튼에 해당하는 대표 스킬 순번
-                skills[i].onClick.AddListener(() => battleManager.TryUseSkill(slot)); // 공통 턴 제한을 거쳐 스킬 실행
+                skills[i].onClick.AddListener(() => // 공통 턴 제한을 거쳐 스킬 실행
+                { // 대표 스킬 사용 결과 처리 시작
+                    if (battleManager.TryUseSkill(slot)) tutorial.Record(TutorialAction.Skill); // 성공한 대표 스킬 사용만 완료로 기록
+                }); // 대표 스킬 사용 결과 처리 끝
             } // 대표 스킬 입력 등록 끝
 
             for (var i = 0; i < enemies.Length; i++) // 적마다 공격 대상 선택 입력 연결
             { // 적 카드의 대상 선택 등록 시작
                 var index = i; // 해당 카드의 실제 적 배치 번호
-                enemies[i].GetComponent<Button>().onClick.AddListener(() => battleManager.TrySelectTarget(index)); // 눌린 생존 적을 대상으로 지정
+                enemies[i].GetComponent<Button>().onClick.AddListener(() => // 눌린 생존 적을 대상으로 지정
+                { // 공격 대상 결과 처리 시작
+                    if (battleManager.TrySelectTarget(index)) tutorial.Record(TutorialAction.Target); // 실제 대상 선택 성공 기록
+                }); // 공격 대상 결과 처리 끝
             } // 적 카드의 대상 선택 등록 끝
 
             for (var i = 0; i < roomButtons.Length; i++) // 연결 방향별 이동 동작 등록
@@ -306,7 +314,7 @@ namespace ProjectP.Gameplay.Stage // Gameplay 공통 화면 영역
         private void Move(int slot) // 누른 방향의 유효한 방으로 이동
         { // 이동 버튼 처리 시작
             var rooms = Stage?.Rooms.Connections; // 현재 방에서 갈 수 있는 방 목록
-            if (rooms != null && slot < rooms.Count) Stage.TryMoveTo(rooms[slot]); // 실제 연결 검사를 거쳐 지도 상태 갱신
+            if (rooms != null && slot < rooms.Count && Stage.TryMoveTo(rooms[slot])) tutorial.Record(TutorialAction.Move); // 실제 연결을 통과한 뒤 이동 조작 기록
         } // 이동 버튼 처리 끝
 
         private void ChangeShop(int? slot) // 구매 또는 갱신 요청의 저장 처리

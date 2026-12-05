@@ -33,6 +33,7 @@ namespace ProjectP.Data
         public List<string> unlockedCharacterIds = new List<string>();
 
         public int currentChapter;
+        public TutorialAction tutorialActions; // 프로필에 저장한 첫 스테이지 완료 조작
         public List<string> hubPartyIds = new List<string>(); // 마지막 확정 편성의 메인과 순서가 있는 패시브 세 명
 
         // --- 이어하기용 스냅샷 ---
@@ -54,6 +55,21 @@ namespace ProjectP.Data
         /// </summary>
         public SessionData suspendedSession;
     }
+
+    [Flags] // 순서와 무관하게 완료한 조작 저장
+    public enum TutorialAction // 실제 튜토리얼에 쓰는 조작 목록
+    { // 튜토리얼 조작 시작
+        Move = 1 << 0, // 연결 방으로 이동
+        Target = 1 << 1, // 적 카드에서 대상 선택
+        Connect = 1 << 2, // 보석 두 개 이상 연결 확정
+        Cancel = 1 << 3, // 그리는 경로 취소
+        Backtrack = 1 << 4, // 선택한 경로의 일부를 되돌림
+        Pass = 1 << 5, // 보석 없이 턴 넘기기
+        Skill = 1 << 6, // 대표 스킬 사용 성공
+        Special = 1 << 7, // 실제 강화 보석 생성
+        Fever = 1 << 8, // 보드의 피버 발동
+        All = Move | Target | Connect | Cancel | Backtrack | Pass | Skill | Special | Fever // 전체 연습 완료 상태
+    } // 튜토리얼 조작 끝
 
     /// <summary>캐릭터 1명의 영구 성장 상태. 기획서 7.3</summary>
     [Serializable]

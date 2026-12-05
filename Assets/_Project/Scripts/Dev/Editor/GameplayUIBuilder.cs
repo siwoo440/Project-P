@@ -46,11 +46,12 @@ namespace ProjectP.EditorTools // 정식 Gameplay 씬 조립 영역
 
             var config = AssetDatabase.LoadAssetAtPath<GameDatabase>("Assets/_Project/Data/GameDatabase.asset").Puzzle; // 실제 보드 행과 열 정의
             var board = PuzzleTestBuilder.BuildBoard(ui, root.transform, puzzle, PuzzleTestBuilder.BoardSize(config), new Vector2(0f, -251f), 0.75f); // 중앙 하단에 항상 유지할 실제 보드
-            PuzzleTestBuilder.BuildActionPointTab(ui, root.transform, puzzle, -36f); // 보드 주변의 행동력 표시
+            PuzzleTestBuilder.BuildActionPointTab(ui, root.transform, puzzle, -205f, -655f, 0.68f); // 보드를 가리지 않는 왼쪽 행동력 표시
             var profile = ui.Card("GameplayMain", root.transform, new Vector2(350f, 125f), new Vector2(-655f, -319f)); // 좌하단 메인 상태 영역
             var health = ui.Text("GameplayHealth", profile, "메인 캐릭터", 25f, ui.Theme.textPrimary, FontStyles.Bold); // 실제 체력 수치 글자
             UIFactory.Place(health.rectTransform, new Vector2(322f, 74f), Vector2.zero); // 공통 체력 표시 위치
             var skills = BuildSkillSlots(ui, root.transform); // 보드 오른쪽의 네 대표 스킬 조작
+            var tutorial = BuildTutorial(ui, root.transform); // 보드 밖에서 여는 조작 안내와 고정 피드백 위치
 
             var (exploration, _) = StatePanel(ui, root.transform, "GameplayExploration", "이동", "연결된 방으로 이동합니다."); // 같은 씬의 이동 상황 영역
             var rooms = new Button[StageMapGenerator.MaxConnections]; // 실제로 연결할 수 있는 세 이동 방향
@@ -122,6 +123,7 @@ namespace ProjectP.EditorTools // 정식 Gameplay 씬 조립 영역
                 ("runCurrency", runCurrency), ("rewardInfo", rewardInfo), ("clearInfo", clearInfo), // 재화와 실제 전투·클리어 지급 내역 연결
                 ("continueReward", rewardContinue), ("retry", retry), ("clearedReturn", clearedReturn), ("missingReturn", missingReturn), // 상태 패널 조작 연결
                 ("settingsButton", options), ("settings", optionsPanel)); // 기존 설정 패널 연결
+            UIFactory.Wire(controller, ("tutorial", tutorial)); // 실제 입력 결과를 안내에 전달
             UIFactory.Wire(controller, ("shopRefresh", shopRefresh), ("shopLeave", shopLeave), ("shopStatus", shopStatus)); // 상점 조작과 안내 연결
             UIFactory.WireArray(controller, "shopOffers", shopOffers); // 네 정식 슬롯 직렬화
             UIFactory.Wire(controller, ("eventTitle", eventTitle), ("eventDescription", eventDescription)); // 사건별 표시 문구 연결
@@ -135,6 +137,23 @@ namespace ProjectP.EditorTools // 정식 Gameplay 씬 조립 영역
             UIFactory.SaveScene(scene); // 빌드가 읽을 실제 Scene 에셋 저장
             Debug.Log("[GameplayUIBuilder] 03_Gameplay 화면 조립 완료"); // 배치 검증용 결과 표시
         } // Gameplay 씬 저장 끝
+
+        private static GameplayTutorial BuildTutorial(UIFactory ui, Transform parent) // 게임 화면에 조작 도움말과 피드백 배치
+        { // 조작 도움말 조립 시작
+            var view = parent.gameObject.AddComponent<GameplayTutorial>(); // 같은 캔버스에 연결할 조작 안내 제어
+            var panel = ui.Card("GameplayTutorialPanel", parent, new Vector2(350f, 150f), new Vector2(-655f, -88f)); // 보드 왼쪽에 겹침 없이 표시할 카드
+            var lesson = ui.Text("GameplayTutorialLesson", panel, "", 22f, ui.Theme.textPrimary); // 현재 해야 할 조작 안내
+            UIFactory.Place(lesson.rectTransform, new Vector2(305f, 74f), new Vector2(0f, 24f)); // 두세 줄 안내 영역
+            var close = AddButton(ui, panel, "GameplayTutorialClose", "닫기", new Vector2(0f, -46f), 145f); // 조작을 계속할 안내 접기
+            ((RectTransform)close.transform).sizeDelta = new Vector2(145f, 42f); // 안내 본문을 가리지 않는 버튼 높이
+            var open = AddButton(ui, parent, "GameplayTutorialOpen", "조작 안내", new Vector2(-655f, -416f), 156f); // 첫 완료 이후에도 여는 안내
+            var feedback = ui.Text("GameplayPuzzleFeedback", parent, "", 24f, ui.Theme.accent, FontStyles.Bold); // 보석 선택과 처리 단계의 문자 피드백
+            UIFactory.Place(feedback.rectTransform, new Vector2(720f, 43f), new Vector2(0f, -487f)); // 보드 아래 비입력 영역
+            feedback.raycastTarget = false; // 일시적인 글자 위로 지나는 조작 허용
+            panel.gameObject.SetActive(false); // 도전 준비 이전 안내 패널 숨김
+            UIFactory.Wire(view, ("panel", panel.gameObject), ("open", open), ("close", close), ("lesson", lesson), ("feedback", feedback)); // 읽을 진행과 버튼 참조 지정
+            return view; // Gameplay 초기화에 연결할 안내 제어
+        } // 조작 도움말 조립 끝
 
         private static Button[] BuildSkillSlots(UIFactory ui, Transform parent) // 네 대표 스킬의 공통 위치 조립
         { // 스킬 HUD 조립 시작

@@ -344,11 +344,12 @@ namespace ProjectP.EditorTools
         // ---------------------------------------------------------------- 보드 주변
 
         /// <summary>행동력 탭: [행동력] ●●●●●● [4 / 6] [다음 턴 +N]. 칩 수에 맞춰 너비가 자동으로 늘어난다.</summary>
-        internal static void BuildActionPointTab(UIFactory ui, Transform parent, PuzzleManager puzzle, float y) // 공통 행동력 HUD 조립
+        internal static void BuildActionPointTab(UIFactory ui, Transform parent, PuzzleManager puzzle, float y, float x = 0f, float scale = 1f) // 화면마다 배치 가능한 공통 행동력 HUD 조립
         {
             var theme = ui.Theme;
             var tab = UIFactory.Rect("ActionPoints", parent);
-            UIFactory.Place(tab, new Vector2(360f, 64f), new Vector2(0f, y));
+            UIFactory.Place(tab, new Vector2(360f, 64f), new Vector2(x, y)); // 보드를 가리지 않는 좌표 사용
+            tab.localScale = Vector3.one * scale; // 정식 Gameplay의 왼쪽 칸에 맞춘 크기
 
             var layout = tab.gameObject.AddComponent<HorizontalLayoutGroup>();
             layout.padding = new RectOffset(28, 28, 0, 0);

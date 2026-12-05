@@ -434,6 +434,67 @@ namespace ProjectP.Tests.EditMode // 스테이지 화면 검증 영역
             yield return new ExitPlayMode(); // 보스 정식 씬 검증 종료
         } // 첫 보스 화면 통합 검사 끝
 
+        [UnityTest] // 플레이어 입력과 실제 완료 화면 검증
+        public IEnumerator Gameplay_TutorialRecordsAllNineSuccessfulActions() // 조작 학습과 새 도전 이후 완료 상태 확인
+        { // 실제 조작 안내 검사 시작
+            EditorSceneManager.OpenScene("Assets/_Project/Scenes/00_Boot.unity"); // 정식 게임 진입
+            yield return new EnterPlayMode(); // 실제 Unity 게임 화면 실행
+            yield return WaitForScene(SceneNames.Title); // 프로필 초기화 대기
+            InitializeIsolatedProfile(); // 검증 프로필과 플레이어 데이터 분리
+            GameServices.Save.Data.hubPartyIds = new List<string> { "CH001", "CH006", "CH009", "CH013" }; // 조작 연습의 대표 편성
+            GameServices.Save.Data.clearedStageIds.Add("STAGE_PROTO_01"); // 첫 스테이지 재도전 가능 상태
+            Assert.IsTrue(GameServices.Scenes.Load(SceneNames.MainHub)); // 허브에서 실제 스테이지 선택
+            yield return WaitForScene(SceneNames.MainHub); // 정식 허브 버튼 준비
+            EnterStageFromCatalog(); // 첫 스테이지의 정상 입장
+            yield return WaitForScene(SceneNames.Gameplay); // 안내와 보드 초기화 대기
+            var hint = GameObject.Find("GameplayTutorialLesson").GetComponent<TMP_Text>(); // 첫 진입에 열린 조작 카드
+            Assert.That(hint.text, Does.Contain("0/9")); // 이전 조작 기록이 없는 안내
+            var stage = Object.FindFirstObjectByType<GameplayUIController>().Stage; // 도전과 방의 실제 상태
+            var room = stage.Rooms.GetRoom(stage.Rooms.Connections[0]); // 일정한 순서로 검증할 첫 방
+            room.roomType = RoomType.Battle; // 상점이나 회복이 아닌 첫 전투 준비
+            room.enemyIds = new List<string> { "EN001", "EN001" }; // 실제 대상 변경과 조작을 위한 적 두 마리
+            ClickRoom(stage, room.roomId); // 실제 이동 첫 조작 완료
+            var enemyCards = GameObject.Find("GameplayEnemyStrip").GetComponentsInChildren<EnemyHudView>(); // 보드 상단의 실제 공격 대상 카드
+            ClickGameplay(enemyCards[1].gameObject.name); // 두 번째 생존 적을 대상으로 선택
+            ClickGameplay("GameplaySkill1"); // 실제 메인 스킬 버튼 사용
+            var puzzle = Object.FindFirstObjectByType<PuzzleManager>(); // 진행 이벤트를 내는 실제 퍼즐
+            var feedback = GameObject.Find("GameplayPuzzleFeedback").GetComponent<TMP_Text>(); // 현재 퍼즐 결과 문구
+            var first = new BoardPosition(0, 0); // 되돌리기 시작 위치
+            var second = new BoardPosition(0, 1); // 되돌릴 두 번째 보석
+            Assert.IsTrue(puzzle.BeginConnection(first)); // 실제 드래그 경로 시작
+            Assert.AreEqual(ConnectionResult.Added, puzzle.ExtendConnection(second)); // 옆 보석을 경로에 추가
+            Assert.AreEqual(ConnectionResult.Backtracked, puzzle.ExtendConnection(first)); // 이전 보석으로 되돌리기
+            Assert.That(feedback.text, Does.Contain("되돌리기")); // 명확한 되돌리기 표시
+            puzzle.EndConnection(true); // 보드 밖 놓기로 턴 유지와 경로 취소
+            Assert.AreEqual("연결 취소", feedback.text); // 실제 보드 밖 취소 피드백
+            ClickGameplay("GameplayBattlePass"); // 보석 없이 첫 턴 소비
+            for (var turn = 0; turn < 3; turn++) // 5연속 세 번으로 피버 충전
+            { // 실제 5연속 경로 설정 시작
+                for (var column = 0; column < 5; column++) // 같은 종류의 보석 다섯 칸 준비
+                { // 검증 보석 설정 시작
+                    var position = new BoardPosition(0, column); // 낙하 결과가 보일 맨 아래 칸
+                    puzzle.Board[position] = GemType.Heal; // 적을 처치하지 않으면서 콤보 확인
+                    puzzle.Board.SetSpecial(position, false); // 각 연결의 시작은 일반 보석
+                    if (column == 0) Assert.IsTrue(puzzle.BeginConnection(position)); // 첫 보석에서 드래그 시작
+                    else Assert.AreEqual(ConnectionResult.Added, puzzle.ExtendConnection(position)); // 같은 종류 네 칸까지 이어 추가
+                } // 검증 보석 설정 끝
+                puzzle.EndConnection(false); // 보드 안에서 실제 경로 확정
+                Assert.That(feedback.text, Does.Contain("제거 중")); // 확정 즉시 제거 안내 표시
+                var deadline = Time.realtimeSinceStartup + 5f; // 낙하 완료 제한 시각
+                while (puzzle.IsResolving && Time.realtimeSinceStartup < deadline) yield return null; // 실제 제거·낙하·보충 대기
+                Assert.IsFalse(puzzle.IsResolving); // 실제 보드가 정리된 상태
+                if (turn == 0) Assert.That(feedback.text, Does.Contain("강화 보석 생성")); // 첫 콤보에서 생성 피드백 확인
+            } // 실제 5연속 경로 설정 끝
+            Assert.That(feedback.text, Does.Contain("피버 발동")); // 게이지 충전 후 실제 다음 턴 안내
+            Assert.AreEqual(TutorialAction.All, ReadTestSave().tutorialActions); // 성공한 아홉 조작을 영구 파일에 확정
+            Assert.That(hint.text, Does.Contain("조작 연습 완료")); // 완료 상태와 재사용 안내 표시
+            yield return ResumeFromDisk(); // 정식 타이틀과 허브로 파일을 다시 읽기
+            Assert.IsNull(GameObject.Find("GameplayTutorialPanel")); // 완료 후 기본적으로 안내 접기
+            ClickGameplay("GameplayTutorialOpen"); // 필요할 때 같은 조작 안내 다시 열기
+            Assert.That(GameObject.Find("GameplayTutorialLesson").GetComponent<TMP_Text>().text, Does.Contain("조작 연습 완료")); // 파일에서 유지한 튜토리얼 완료
+            yield return new ExitPlayMode(); // 튜토리얼 통합 검증 종료
+        } // 실제 조작 안내 검사 끝
+
         private static void ChooseEventWithFailedSave() // 실제 도전 상태에서 파일 오류 재현
         { // 저장 오류 시뮬레이션 시작
             var stage = Object.FindFirstObjectByType<GameplayUIController>().Stage; // 씬의 현재 사건
